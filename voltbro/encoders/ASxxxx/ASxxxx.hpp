@@ -6,23 +6,19 @@
 
 #include <cstdint>
 
-#include "voltbro/encoders/generic.h"
-#include "voltbro/utils.hpp"
 #include "voltbro/devices/gpio.hpp"
+#include "voltbro/encoders/generic.h"
 #include "voltbro/generics/spi_mixin.hpp"
+#include "voltbro/utils.hpp"
 
-template<class ASxxxxParams>
-class ASxxxx: public GenericEncoder, public SPIMixin {
+template <class ASxxxxParams>
+class ASxxxx : public GenericEncoder, public SPIMixin {
 private:
     GpioPin spi_ss;
 
-    FORCE_INLINE void start_transaction() {
-        spi_ss.reset();
-    }
+    FORCE_INLINE void start_transaction() { spi_ss.reset(); }
 
-    FORCE_INLINE void end_transaction() {
-        spi_ss.set();
-    }
+    FORCE_INLINE void end_transaction() { spi_ss.set(); }
 
     uint16_t get_command(ASxxxxParams reg) {
         uint16_t command = to_underlying(ASxxxxParams::COM_READ);
@@ -80,11 +76,10 @@ public:
         encoder_data CPR,
         bool is_inverted = false,
         encoder_data electric_offset = 0
-    ):
-        GenericEncoder(CPR, is_inverted, false, electric_offset),
-        SPIMixin(spi),
-        spi_ss(std::move(spi_ss))
-    {
+    )
+        : GenericEncoder(CPR, is_inverted, false, electric_offset),
+          SPIMixin(spi),
+          spi_ss(std::move(spi_ss)) {
         value = (encoder_data)-1;
     };
 
@@ -111,8 +106,7 @@ public:
         if (abs(diff) > half_cpr) {
             if (diff < 0) {
                 decr_revolutions();
-            }
-            else {
+            } else {
                 incr_revolutions();
             }
         }

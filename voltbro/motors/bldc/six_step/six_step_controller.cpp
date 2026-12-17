@@ -9,14 +9,26 @@ void SixStepController::update() {
     }
     inverter.update();
 
-    DrivePhase first, second;
+    // No valid Hall code selects the same phase twice. 000 and 111 have no mapping.
+    DrivePhase first = DrivePhase::PHASE_A, second = DrivePhase::PHASE_A;
     step_to_phases(hall_sensor.get_step(), first, second);
 
-    // TODO: check and report if point_type is not voltage?
-    int16_t new_pwm = full_pwm / inverter.get_busV() * target;  // TODO: busV or manually set supply_voltage?
+    const float bus_voltage = inverter.get_busV();
+    if (first == second || bus_voltage == 0.0F || !std::isfinite(bus_voltage) || full_pwm < 0) {
+        stop();
+        return;
+    }
 
-    const uint32_t MAX_PWM = full_pwm * 0.95f;
-    if ( ((uint16_t)abs(new_pwm)) > MAX_PWM ) {
+    // Keep the original truncation and clipping for every representable PWM value.
+    const float requested = full_pwm / bus_voltage * target;
+    if (!(requested > INT16_MIN - 1.0F && requested < INT16_MAX + 1.0F)) {
+        stop();
+        return;
+    }
+    auto new_pwm = static_cast<int16_t>(requested);
+
+    const uint32_t MAX_PWM = full_pwm * 0.95F;
+    if (((uint16_t)abs(new_pwm)) > MAX_PWM) {
         new_pwm = copysign(MAX_PWM, new_pwm);
     }
 

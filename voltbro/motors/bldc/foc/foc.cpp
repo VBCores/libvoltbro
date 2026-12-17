@@ -1,6 +1,7 @@
 #if defined(STM32G4) || defined(STM32_G)
 #include "stm32g4xx_hal.h"
-#if defined(HAL_TIM_MODULE_ENABLED) && defined(HAL_ADC_MODULE_ENABLED) && defined(HAL_CORDIC_MODULE_ENABLED)
+#if defined(HAL_TIM_MODULE_ENABLED) && defined(HAL_ADC_MODULE_ENABLED) && \
+    defined(HAL_CORDIC_MODULE_ENABLED)
 
 #include "foc.hpp"
 
@@ -12,20 +13,19 @@
 void FOC::update_angle() {
     encoder.update_value();
 
-    #ifndef MONITOR
+#ifndef MONITOR
     encoder_data raw_value;
-    #endif
+#endif
     raw_value = encoder.get_value();
     int offset_value = (int)raw_value - encoder.electric_offset;
     if (lookup_table != nullptr) {
         offset_value -= (*lookup_table)[raw_value >> 3];
     }
-    static const float cpr_offset = (float)encoder.CPR / (2.0f * drive_info.common.ppairs);
+    static const float cpr_offset = (float)encoder.CPR / (2.0F * drive_info.common.ppairs);
     offset_value -= cpr_offset;
-    if(offset_value > (encoder.CPR - 1)) {
+    if (offset_value > (encoder.CPR - 1)) {
         offset_value -= encoder.CPR;
-    }
-    else if( offset_value < 0 ) {
+    } else if (offset_value < 0) {
         offset_value += encoder.CPR;
     }
 
@@ -45,28 +45,33 @@ void FOC::update_angle() {
 void FOC::apply_kalman() {
     VB_PROFILE_DETAIL_BEGIN()
     // Seed the absolute angle from the first sample; assume rest until motion is observed.
-    float predicted_angle = raw_rotor_angle; // Current-sample prior rotor angle, rad.
-    float predicted_velocity = 0.0f; // Current-sample prior rotor velocity, rad/s.
+    float predicted_angle = raw_rotor_angle;  // Current-sample prior rotor angle, rad.
+    float predicted_velocity = 0.0F;          // Current-sample prior rotor velocity, rad/s.
     if (!filter_state.initialized) {
         filter_state.rotor_angle = raw_rotor_angle;
-        filter_state.rotor_velocity = 0.0f;
-        filter_state.residual_acceleration = 0.0f;
+        filter_state.rotor_velocity = 0.0F;
+        filter_state.residual_acceleration = 0.0F;
         filter_state.initialized = true;
     } else {
         // Predict from the previous posterior under constant total acceleration.
         const float acceleration = filter_state.residual_acceleration + filters_config.expected_a;
         predicted_angle = filter_state.rotor_angle + filter_state.rotor_velocity * T +
-                          acceleration * (T * T) / 2.0f;
+                          acceleration * (T * T) / 2.0F;
         predicted_velocity = filter_state.rotor_velocity + acceleration * T;
         predicted_angle = mfmod(predicted_angle, TWO_PI);
-        if (predicted_angle < 0.0f) predicted_angle += TWO_PI;
+        if (predicted_angle < 0.0F) {
+            predicted_angle += TWO_PI;
+        }
 
         // Update using this sample's prediction.
         // The nearest angular branch assumes prediction error is less than pi radians.
-        float innovation = raw_rotor_angle - predicted_angle; // Wrapped angle residual, rad.
-        if (innovation < -PI_F) innovation += TWO_PI;
-        else if (innovation > PI_F) innovation -= TWO_PI;
-    VB_PROFILE_DETAIL_SPLIT(kalman_profile.start)
+        float innovation = raw_rotor_angle - predicted_angle;  // Wrapped angle residual, rad.
+        if (innovation < -PI_F) {
+            innovation += TWO_PI;
+        } else if (innovation > PI_F) {
+            innovation -= TWO_PI;
+        }
+        VB_PROFILE_DETAIL_SPLIT(kalman_profile.start)
         filter_state.rotor_angle = predicted_angle + filters_config.g1 * innovation;
         filter_state.rotor_velocity = predicted_velocity + filters_config.g2 * innovation;
         filter_state.residual_acceleration += filters_config.g3 * innovation;
@@ -107,7 +112,6 @@ void FOC::update_sensors() {
     VB_PROFILE_DETAIL_END(sensors_profile.total, start_total)
 }
 
-
 /** Compute output-shaft torque using position PID or velocity PI with clamping anti-windup. */
 float FOC::servo_torque() {
     VB_PROFILE_COUNT(servo_schedule_profile.calls)
@@ -123,7 +127,12 @@ float FOC::servo_torque() {
             }
             target = generator.step(8 * T);
             servo_reference_epoch = control_tick + 8U;
-            VB_PROFILE_REFERENCE_TRACE(generator.get_state(), get_angle(), get_velocity(), control_tick)
+            VB_PROFILE_REFERENCE_TRACE(
+                generator.get_state(),
+                get_angle(),
+                get_velocity(),
+                control_tick
+            )
             servo_reference_initialize = false;
             servo_reference_ticks = 8;
             VB_PROFILE_END(servo_schedule_profile.reference_max, reference_start)
@@ -131,12 +140,16 @@ float FOC::servo_torque() {
         --servo_reference_ticks;
     }
     const bool update_integral = ++servo_integral_ticks == 5;
-    if (update_integral) servo_integral_ticks = 0;
+    if (update_integral) {
+        servo_integral_ticks = 0;
+    }
     const float error = target - (position ? get_angle() : get_velocity());
 
     // Respect both torque limits and the current actually available, including stall derating.
-    float limit = std::min(drive_info.max_torque,
-        std::min(drive_info.max_current, MAX_BOARD_CURRENT) * drive_info.torque_const);
+    float limit = std::min(
+        drive_info.max_torque,
+        std::min(drive_info.max_current, MAX_BOARD_CURRENT) * drive_info.torque_const
+    );
     // All bounds use output-shaft torque; torque_const includes transmission effects.
     if (is_symmetric_limit_set(drive_runtime_config.user_torque_limit)) {
         limit = std::min(limit, drive_runtime_config.user_torque_limit);
@@ -150,10 +163,20 @@ float FOC::servo_torque() {
 
     // D acts on measured velocity, so a position-target step has no derivative kick.
     VB_PROFILE_BEGIN(integral_start)
-    const float response = regulator.regulation_with_derivative(error, T, -limit, limit,
-                                                 position ? -get_velocity() : 0.0f, update_integral);
-    VB_PROFILE_RECORD_IF(update_integral, servo_schedule_profile.integrals,
-                           servo_schedule_profile.integral_max, integral_start)
+    const float response = regulator.regulation_with_derivative(
+        error,
+        T,
+        -limit,
+        limit,
+        position ? -get_velocity() : 0.0F,
+        update_integral
+    );
+    VB_PROFILE_RECORD_IF(
+        update_integral,
+        servo_schedule_profile.integrals,
+        servo_schedule_profile.integral_max,
+        integral_start
+    )
     return response;
 }
 
@@ -165,11 +188,12 @@ void FOC::update() {
 
     // calculate sin and cos of electrical angle with the help of CORDIC.
     // convert electrical angle from float to q31. electrical theta should be [-pi, pi]
-    int32_t ElecTheta_q31 = (int32_t)((elec_angle / PI_F - 1.0f) * 2147483648.0f);
+    auto ElecTheta_q31 = static_cast<int32_t>((elec_angle / PI_F - 1.0F) * 2147483648.0F);
     // load angle value into CORDIC. Input value is in PIs!
     LL_CORDIC_WriteData(CORDIC, ElecTheta_q31);
 
-    // the values are negative to level out [-pi, pi] representation of electrical angle at the CORDIC input
+    // the values are negative to level out [-pi, pi] representation of electrical angle at the
+    // CORDIC input
     struct {
         int32_t cosOutput = -(int32_t)LL_CORDIC_ReadData(CORDIC);  // Read cosine
         int32_t sinOutput = -(int32_t)LL_CORDIC_ReadData(CORDIC);  // Read sine
@@ -178,20 +202,28 @@ void FOC::update() {
         float c;
         float s;
     } elec_angles;
-    //arm_q31_to_float(&elec_angles_q31.cosOutput, &elec_angles.c, 2);
+    // arm_q31_to_float(&elec_angles_q31.cosOutput, &elec_angles.c, 2);
 
-    elec_angles.c = (float32_t)elec_angles_q31.cosOutput / 2147483648.0f;  // convert to float from q31
-    elec_angles.s = (float32_t)elec_angles_q31.sinOutput / 2147483648.0f;  // convert to float from q31
+    elec_angles.c =
+        (float32_t)elec_angles_q31.cosOutput / 2147483648.0F;  // convert to float from q31
+    elec_angles.s =
+        (float32_t)elec_angles_q31.sinOutput / 2147483648.0F;  // convert to float from q31
 
-    #ifndef MONITOR
+#ifndef MONITOR
     float V_d, V_q;
     static float I_D = 0;
-    #endif
+#endif
     VB_PROFILE_DETAIL_START()
     // LPF for motor current
     float tempD, tempQ;
     // dq0 transform on currents
-    dq0(elec_angles.s, elec_angles.c, inverter.get_A(), inverter.get_B(), inverter.get_C(), &tempD, &tempQ);
+    dq0(elec_angles.s,
+        elec_angles.c,
+        inverter.get_A(),
+        inverter.get_B(),
+        inverter.get_C(),
+        &tempD,
+        &tempQ);
     const float diff_D = I_D - tempD;
     const float diff_Q = I_Q - tempQ;
 
@@ -201,51 +233,49 @@ void FOC::update() {
 
     const float busV = inverter.get_busV();
     // Reconstruct supply current from the applied, clipped PWM of the sampled interval.
-    const float sampled_bus_current = busV > 0.0f
-        ? (DQs[0] * inverter.get_A() + DQs[1] * inverter.get_B() + DQs[2] * inverter.get_C()) /
-            static_cast<float>(full_pwm + 1)
-        : 0.0f;
+    const float sampled_bus_current =
+        busV > 0.0F
+            ? (DQs[0] * inverter.get_A() + DQs[1] * inverter.get_B() + DQs[2] * inverter.get_C()) /
+                  static_cast<float>(full_pwm + 1)
+            : 0.0F;
 
     shaft_torque = I_Q * drive_info.torque_const;
 
     if (point_type == SetPointType::VOLTAGE) {
         V_d = 0;
         V_q = target;
-    }
-    else {
-        #ifndef MONITOR
+    } else {
+#ifndef MONITOR
         float i_d_error, i_q_error, d_response, q_response, i_q_set;
-        #endif
+#endif
 
         i_d_error = -I_D;
         d_response = d_reg.regulation(i_d_error, T, busV);
         V_d = std::clamp(d_response, -busV, busV);
 
-        i_q_set = 0.0f;
-    VB_PROFILE_DETAIL_START()
+        i_q_set = 0.0F;
+        VB_PROFILE_DETAIL_START()
         if (point_type == SetPointType::UNIVERSAL) {
-            #ifdef MONITOR
+#ifdef MONITOR
             value_foc_p = foc_target.angle;
             value_foc_v = foc_target.velocity;
             value_foc_p_kp = foc_target.angle_kp;
             value_foc_v_kp = foc_target.velocity_kp;
             value_foc_t = foc_target.torque;
-            #endif
-            i_q_set = get_direction_multiplier() / drive_info.torque_const * (
-                foc_target.angle_kp * (foc_target.angle - get_angle()) +
-                foc_target.velocity_kp * (foc_target.velocity - get_velocity()) +
-                foc_target.torque
-            );
-        }
-        else if (point_type == SetPointType::TORQUE) {
+#endif
+            i_q_set = get_direction_multiplier() / drive_info.torque_const *
+                      (foc_target.angle_kp * (foc_target.angle - get_angle()) +
+                       foc_target.velocity_kp * (foc_target.velocity - get_velocity()) +
+                       foc_target.torque);
+        } else if (point_type == SetPointType::TORQUE) {
             i_q_set = target / drive_info.torque_const;
-        }
-        else {
+        } else {
             const float controller_response = servo_torque();
-            #ifdef MONITOR
-            control_error_glob = target - (point_type == SetPointType::POSITION ? get_angle() : get_velocity());
+#ifdef MONITOR
+            control_error_glob =
+                target - (point_type == SetPointType::POSITION ? get_angle() : get_velocity());
             controller_response_glob = controller_response;
-            #endif
+#endif
             i_q_set = controller_response * get_direction_multiplier() / drive_info.torque_const;
         }
 
@@ -253,10 +283,8 @@ void FOC::update() {
         if (fabs(i_q_set) > fabs(abs_max_current_from_torque)) {
             i_q_set = copysign(abs_max_current_from_torque, i_q_set);
         }
-        if (
-            drive_runtime_config.current_limit > 0.0f &&
-            (fabs(i_q_set) > fabs(drive_runtime_config.current_limit))
-        ) {
+        if (drive_runtime_config.current_limit > 0.0F &&
+            (fabs(i_q_set) > fabs(drive_runtime_config.current_limit))) {
             i_q_set = copysign(drive_runtime_config.current_limit, i_q_set);
         }
         // Board and rated limits remain upper bounds independently of runtime derating.
@@ -268,7 +296,7 @@ void FOC::update() {
         i_q_error = i_q_set - I_Q;
         q_response = q_reg.regulation(i_q_error, T, busV);
         V_q = q_response;
-    VB_PROFILE_DETAIL_END(foc_profile.outer_loop, t_start)
+        VB_PROFILE_DETAIL_END(foc_profile.outer_loop, t_start)
     }
 
     limit_norm(&V_d, &V_q, busV);
@@ -287,13 +315,12 @@ void FOC::update() {
 
     set_pwm();
     // Filter the signed estimate; negative values indicate regeneration.
-    bus_current = busV > 0.0f
-        ? bus_current + filters_config.I_lpf_coefficient * (sampled_bus_current - bus_current)
-        : 0.0f;
+    bus_current = busV > 0.0F ? bus_current + filters_config.I_lpf_coefficient *
+                                                  (sampled_bus_current - bus_current)
+                              : 0.0F;
     VB_PROFILE_DETAIL_END(foc_profile.pwm, t_start)
     VB_PROFILE_DETAIL_END(foc_profile.total, start_total)
 }
-
 
 #endif
 #endif

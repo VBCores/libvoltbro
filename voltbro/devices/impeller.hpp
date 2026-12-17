@@ -7,11 +7,12 @@
 
 class Impeller {
 private:
-    TIM_HandleTypeDef * const htim;
+    TIM_HandleTypeDef* const htim;
     const tim_register channel;
     bool _is_on = false;
+
 public:
-    Impeller(TIM_HandleTypeDef *htim, tim_register channel): htim(htim), channel(channel) {}
+    Impeller(TIM_HandleTypeDef* htim, tim_register channel) : htim(htim), channel(channel) {}
 
     // 0 <= p <= 1
     void set_power(float p) {
@@ -30,9 +31,7 @@ public:
         _is_on = false;
     }
 
-    bool is_on() const {
-        return _is_on;
-    }
+    bool is_on() const { return _is_on; }
 
     void start() {
         _is_on = true;

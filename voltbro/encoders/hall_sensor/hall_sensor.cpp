@@ -2,35 +2,36 @@
 #if defined(STM32G4) || defined(STM32_G)
 
 static FORCE_INLINE bool get_pin_state(const GPIO_TypeDef* gpiox, pin p) {
-    return HAL_GPIO_ReadPin((GPIO_TypeDef *) gpiox, p) == GPIO_PIN_SET;
+    return HAL_GPIO_ReadPin((GPIO_TypeDef*)gpiox, p) == GPIO_PIN_SET;
 }
 
 HallSensor::HallSensor(
     encoder_data CPR,
     bool is_inverted,
-    GPIO_TypeDef *pin_1_gpiox,
+    GPIO_TypeDef* pin_1_gpiox,
     pin pin_1,
-    GPIO_TypeDef *pin_2_gpiox,
+    GPIO_TypeDef* pin_2_gpiox,
     pin pin_2,
-    GPIO_TypeDef *pin_3_gpiox,
+    GPIO_TypeDef* pin_3_gpiox,
     pin pin_3,
     HallSequence&& sequence,
     bool is_exti_trusted
-):
-    GenericEncoder(CPR, is_inverted, true),
-    IS_EXTI_TRUSTED(is_exti_trusted),
-    pin_1_gpiox(pin_1_gpiox),
-    pin_2_gpiox(pin_2_gpiox),
-    pin_3_gpiox(pin_3_gpiox),
-    pin_1(pin_1),
-    pin_2(pin_2),
-    pin_3(pin_3),
-    sequence(std::move(sequence))
-    {
-    state_1 = get_pin_state(pin_1_gpiox, pin_1);
-    state_2 = get_pin_state(pin_2_gpiox, pin_2);
-    state_3 = get_pin_state(pin_3_gpiox, pin_3);
-    increment = is_inverted ? -1 : 1;
+)
+    : GenericEncoder(CPR, is_inverted, true),
+      IS_EXTI_TRUSTED(is_exti_trusted),
+      states{
+          get_pin_state(pin_1_gpiox, pin_1),
+          get_pin_state(pin_2_gpiox, pin_2),
+          get_pin_state(pin_3_gpiox, pin_3)
+      },
+      increment(is_inverted ? -1 : 1),
+      pin_1_gpiox(pin_1_gpiox),
+      pin_2_gpiox(pin_2_gpiox),
+      pin_3_gpiox(pin_3_gpiox),
+      pin_1(pin_1),
+      pin_2(pin_2),
+      pin_3(pin_3),
+      sequence(std::move(sequence)) {
     step = get_encoder_step();
 }
 
@@ -50,26 +51,20 @@ bool HallSensor::handle_hall_channel(pin channel) {
         } else {
             activated_pin = 2;
         }
-        *(&state_1 + activated_pin) = !*(&state_1 + activated_pin);
-    }
-    else {
-        bool old_state_1 = state_1;
-        bool old_state_2 = state_2;
-        bool old_state_3 = state_3;
-        state_1 = get_pin_state(pin_1_gpiox, pin_1);
-        state_2 = get_pin_state(pin_2_gpiox, pin_2);
-        state_3 = get_pin_state(pin_3_gpiox, pin_3);
-        if (old_state_1 != state_1) {
-            activated_pin = 0;
-        }
-        else if (old_state_2 != state_2) {
-            activated_pin = 1;
-        }
-        else if (old_state_3 != state_3) {
-            activated_pin = 2;
-        }
-        else {
-            activated_pin = NONE_UINT8;
+        states[activated_pin] = !states[activated_pin];
+    } else {
+        const auto previous = states;
+        states = {
+            get_pin_state(pin_1_gpiox, pin_1),
+            get_pin_state(pin_2_gpiox, pin_2),
+            get_pin_state(pin_3_gpiox, pin_3)
+        };
+        activated_pin = NONE_UINT8;
+        for (size_t i = 0; i < states.size(); ++i) {
+            if (previous[i] != states[i]) {
+                activated_pin = static_cast<uint8_t>(i);
+                break;
+            }
         }
     }
 
@@ -83,7 +78,7 @@ bool HallSensor::handle_hall_channel(pin channel) {
         return true;
     }
 
-    int32_t signed_value = (int32_t)value;
+    auto signed_value = static_cast<int32_t>(value);
     bool positive_direction = false;
     switch (last_activated) {
         case 0:
@@ -111,7 +106,7 @@ bool HallSensor::handle_hall_channel(pin channel) {
         signed_value = signed_value + CPR;
         decr_revolutions();
     }
-    uint16_t unsigned_value = static_cast<uint16_t>(signed_value);
+    auto unsigned_value = static_cast<uint16_t>(signed_value);
 
     bool has_changed = value != unsigned_value;
     value = unsigned_value;

@@ -31,16 +31,14 @@ protected:
     const uint32_t counts_per_sec;
     const uint32_t PULSE_WIDTH = 10;
     arm_atomic(bool) _is_on = false;
-public:
-    StepperMotorSimple(StepperSimpleConfig&& driver, GpioPin&& enn_pin):
-        StepperBase(std::forward<GpioPin&&>(enn_pin)),
-        config(std::move(driver)),
-        counts_per_sec(160000000 / (config.timer->Instance->PSC + 1))
-    {};
 
-    HAL_StatusTypeDef start_pwm() {
-        return HAL_TIM_PWM_Start(config.timer, config.step_channel);
-    }
+public:
+    StepperMotorSimple(StepperSimpleConfig&& driver, GpioPin&& enn_pin)
+        : StepperBase(std::forward<GpioPin&&>(enn_pin)),
+          config(std::move(driver)),
+          counts_per_sec(160000000 / (config.timer->Instance->PSC + 1)) {};
+
+    HAL_StatusTypeDef start_pwm() { return HAL_TIM_PWM_Start(config.timer, config.step_channel); }
 
     HAL_StatusTypeDef init() override {
         config.sd_mode.set();
@@ -63,19 +61,16 @@ public:
         if (is_close(freq, 0)) {
             __HAL_TIM_SET_COMPARE(config.timer, config.step_channel, 0);
             return;
-        }
-        else {
+        } else {
             __HAL_TIM_SET_COMPARE(config.timer, config.step_channel, PULSE_WIDTH);
         }
 
         auto arr_value = static_cast<uint32_t>(floorf(counts_per_sec / freq));
         if (arr_value <= PULSE_WIDTH) {
-
         }
         if (positive_direction) {
             config.direction.set();
-        }
-        else {
+        } else {
             config.direction.reset();
         }
         config.timer->Instance->ARR = arr_value;

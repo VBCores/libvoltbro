@@ -6,7 +6,7 @@
 
 #include "ASxxxx.hpp"
 
-enum class AS5047PParams: uint16_t {
+enum class AS5047PParams : uint16_t {
     // Registers
     REG_DIAG_AGC = 0x3FFC,
     REG_MAGNITUDE = 0x3FFD,
@@ -23,21 +23,26 @@ enum class AS5047PParams: uint16_t {
     ERROR_BIT = 0x4000,
     CLEAR_ERROR_AND_PARITY = 0xC000,
     // Delays
-    CS_DELAY_CYCLES = static_cast<uint16_t>(CYCLES_100NS_160Mhz * 3.5f),
+    CS_DELAY_CYCLES = static_cast<uint16_t>(CYCLES_100NS_160Mhz * 3.5F),
     // Prepared messages
     READ_MESSAGE = 65535
 };
 
-class AS5047P final: public ASxxxx<AS5047PParams> {
+class AS5047P final : public ASxxxx<AS5047PParams> {
 public:
     AS5047P(
         GpioPin&& spi_ss,
         SPI_HandleTypeDef* spi,
         bool is_inverted = false,
         encoder_data electric_offset = 0
-    ): ASxxxx<AS5047PParams>(
-        std::forward<GpioPin>(spi_ss), spi, 16383, is_inverted, electric_offset
-    ) {};
+    )
+        : ASxxxx<AS5047PParams>(
+              std::forward<GpioPin>(spi_ss),
+              spi,
+              16383,
+              is_inverted,
+              electric_offset
+          ) {};
 };
 
 #endif

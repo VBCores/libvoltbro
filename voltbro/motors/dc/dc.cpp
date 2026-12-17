@@ -24,12 +24,7 @@ HAL_StatusTypeDef DCMotorController::apply_runtime_config() {
     Ipeak = drive_runtime_config.current_limit;
     double Vref = Ipeak * config.Rsense * 10 * 2;
     uint32_t dac_val = dac_value(Vref);
-    auto state = HAL_DAC_SetValue(
-        config.dac,
-        config.dac_channel_,
-        DAC_ALIGN_12B_R,
-        dac_val
-    );
+    auto state = HAL_DAC_SetValue(config.dac, config.dac_channel_, DAC_ALIGN_12B_R, dac_val);
     if (state != HAL_OK) {
         return state;
     }
@@ -41,8 +36,7 @@ void DCMotorController::set_pulse(float pwm) {
     if (pwm < 0) {
         __HAL_TIM_SET_COMPARE(config.timer, config.IN2_channel, compare_value);
         __HAL_TIM_SET_COMPARE(config.timer, config.IN1_channel, 0);
-    }
-    else {
+    } else {
         __HAL_TIM_SET_COMPARE(config.timer, config.IN2_channel, 0);
         __HAL_TIM_SET_COMPARE(config.timer, config.IN1_channel, compare_value);
     }
@@ -53,7 +47,7 @@ HAL_StatusTypeDef DCMotorController::init() {
 
     HAL_DAC_Start(config.dac, config.dac_channel_);
 
-    for (auto& channel: {config.IN1_channel, config.IN2_channel}) {
+    for (auto& channel : {config.IN1_channel, config.IN2_channel}) {
         auto status = HAL_TIM_PWM_Start(config.timer, channel);
         if (status != HAL_OK) {
             return status;

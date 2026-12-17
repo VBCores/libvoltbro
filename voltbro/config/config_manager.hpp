@@ -1,14 +1,14 @@
 #pragma once
 
-#include "base_config.h"
 #include <cstdint>
 #include <type_traits>
+#include "base_config.h"
 
 /** Two independent schemas stored together; Storage read/write return zero on success.
  * The application owns validation of required fields and runtime side effects.
  * CONFIG edits and committed transport writes share no mutable staging state.
  */
-template<class AppConfig, class Storage>
+template <class AppConfig, class Storage>
 class ConfigManager {
 public:
     struct __attribute__((packed)) Data {
@@ -38,7 +38,10 @@ private:
 
 public:
     ConfigManager(Storage& storage, const BaseConfigData& defaults, uint32_t storage_address = 0)
-        : storage(storage), defaults(defaults), storage_address(storage_address), data{defaults, AppConfig{}} {}
+        : storage(storage),
+          defaults(defaults),
+          storage_address(storage_address),
+          data{defaults, AppConfig{}} {}
 
     Data& get_config() { return data; }
     const Data& get_config() const { return data; }
@@ -48,7 +51,9 @@ public:
     bool needs_save() const { return dirty; }
 
     bool load() {
-        if (storage.template read<Data>(&data, storage_address) != 0) return false;
+        if (storage.template read<Data>(&data, storage_address) != 0) {
+            return false;
+        }
         editing = dirty = committed_dirty = false;
         if (!voltbro_base_config_valid(&data.base)) {
             data.base = defaults;
@@ -62,7 +67,9 @@ public:
     }
 
     void begin() {
-        if (editing) return;
+        if (editing) {
+            return;
+        }
         committed_before_config = data;
         committed_dirty |= dirty;
         dirty = false;
@@ -70,7 +77,9 @@ public:
     }
 
     void discard() {
-        if (!editing) return;
+        if (!editing) {
+            return;
+        }
         data = committed_before_config;
         editing = false;
         dirty = false;
@@ -93,20 +102,26 @@ public:
     }
 
     bool save() {
-        if (dirty && !persist(data)) return false;
+        if (dirty && !persist(data)) {
+            return false;
+        }
         dirty = false;
         return true;
     }
 
     bool commit() {
-        if (!save()) return false;
+        if (!save()) {
+            return false;
+        }
         editing = false;
         committed_dirty = false;
         return true;
     }
 
     bool save_pending() {
-        if (committed_dirty && !persist(get_committed_config())) return false;
+        if (committed_dirty && !persist(get_committed_config())) {
+            return false;
+        }
         committed_dirty = false;
         return true;
     }

@@ -34,13 +34,15 @@ struct Sample {
 };
 
 inline Sample sample_cycles(uint16_t& counter, uint16_t period) {
-    if (++counter < period) return {};
+    if (++counter < period) {
+        return {};
+    }
     counter = 0;
     return {true, cycles()};
 }
 
 /** Rolling one-second frequencies, sampled every 100 one-millisecond ticks. */
-template<size_t N>
+template <size_t N>
 struct RollingFrequency {
     std::array<uint32_t, N> rate{};
     std::array<uint32_t, N> minimum = [] {
@@ -53,7 +55,9 @@ struct RollingFrequency {
     uint8_t index = 0, count = 0, ticks = 0;
 
     bool record(const std::array<uint32_t, N>& counters) {
-        if (counters[0] == 0 || ++ticks != 100) return false;
+        if (counters[0] == 0 || ++ticks != 100) {
+            return false;
+        }
         ticks = 0;
         const bool ready = count == snapshots.size();
         if (ready) {
@@ -62,7 +66,9 @@ struct RollingFrequency {
                 minimum[i] = std::min(minimum[i], rate[i]);
             }
             ++windows;
-        } else ++count;
+        } else {
+            ++count;
+        }
         snapshots[index] = counters;
         index = (index + 1) % snapshots.size();
         return ready;
@@ -70,15 +76,22 @@ struct RollingFrequency {
 };
 
 /** Fill only unused stack memory below the caller's stack pointer. */
-inline void mark_stack(volatile uint32_t* begin, volatile uint32_t* stack_pointer,
-                       uint32_t canary = 0xDEADBEEF) {
-    while (begin < stack_pointer) *begin++ = canary;
+inline void mark_stack(
+    volatile uint32_t* begin,
+    volatile uint32_t* stack_pointer,
+    uint32_t canary = 0xDEADBEEF
+) {
+    while (begin < stack_pointer) {
+        *begin++ = canary;
+    }
 }
 
 /** Return the observed stack high-water mark in 32-bit words. */
-inline size_t stack_usage(volatile uint32_t* begin, volatile uint32_t* end,
-                         uint32_t canary = 0xDEADBEEF) {
-    while (begin < end && *begin == canary) ++begin;
+inline size_t
+stack_usage(volatile uint32_t* begin, volatile uint32_t* end, uint32_t canary = 0xDEADBEEF) {
+    while (begin < end && *begin == canary) {
+        ++begin;
+    }
     return static_cast<size_t>(end - begin);
 }
 
@@ -99,11 +112,16 @@ struct IntervalStats {
     uint32_t last_ms = 0;
     uint32_t start_cycles = 0;
     uint32_t elapsed_lo = 0, elapsed_hi = 0;
-    volatile uint32_t gap_histogram[51] = {}; // 100 us bins; last bin >=5 ms.
+    volatile uint32_t gap_histogram[51] = {};  // 100 us bins; last bin >=5 ms.
 
     /** Record one subscription callback and its DWT interval within a continuous stream. */
-    [[gnu::noinline, gnu::optimize("Os")]] void record(uint32_t now_ms, uint32_t now_cycles, uint32_t cycles_per_ms,
-                uint32_t first_counter = 0, uint32_t second_counter = 0) {
+    [[gnu::noinline, gnu::optimize("Os")]] void record(
+        uint32_t now_ms,
+        uint32_t now_cycles,
+        uint32_t cycles_per_ms,
+        uint32_t first_counter = 0,
+        uint32_t second_counter = 0
+    ) {
         if (stream_count == 0 || now_ms - last_ms > 500) {
             stream_count = 0;
             first_second = 0;
@@ -115,20 +133,32 @@ struct IntervalStats {
             stream_starts = stream_starts + 1;
             start_cycles = now_cycles;
             elapsed_lo = elapsed_hi = 0;
-            for (auto& bin : gap_histogram) bin = 0;
+            for (auto& bin : gap_histogram) {
+                bin = 0;
+            }
             start_first_counter = first_counter;
             start_second_counter = second_counter;
         } else {
             const uint32_t gap_cycles = now_cycles - last_cycles;
             const uint32_t prior = elapsed_lo;
             elapsed_lo += gap_cycles;
-            if (elapsed_lo < prior) ++elapsed_hi;
+            if (elapsed_lo < prior) {
+                ++elapsed_hi;
+            }
             const uint32_t bin = std::min<uint32_t>(50, gap_cycles / (cycles_per_ms / 10));
             gap_histogram[bin] = gap_histogram[bin] + 1;
-            if (gap_cycles < min_gap_cycles) min_gap_cycles = gap_cycles;
-            if (gap_cycles > max_gap_cycles) max_gap_cycles = gap_cycles;
-            if (gap_cycles < cycles_per_ms / 2) fast_gaps = fast_gaps + 1;
-            if (gap_cycles > cycles_per_ms * 3 / 2) slow_gaps = slow_gaps + 1;
+            if (gap_cycles < min_gap_cycles) {
+                min_gap_cycles = gap_cycles;
+            }
+            if (gap_cycles > max_gap_cycles) {
+                max_gap_cycles = gap_cycles;
+            }
+            if (gap_cycles < cycles_per_ms / 2) {
+                fast_gaps = fast_gaps + 1;
+            }
+            if (gap_cycles > cycles_per_ms * 3 / 2) {
+                slow_gaps = slow_gaps + 1;
+            }
         }
         last_ms = now_ms;
         last_cycles = now_cycles;
@@ -136,12 +166,15 @@ struct IntervalStats {
         second_counter_delta = second_counter - start_second_counter;
         stream_count = stream_count + 1;
         const uint64_t since_start = (uint64_t(elapsed_hi) << 32) | elapsed_lo;
-        if (since_start < cycles_per_ms * 1000u) first_second = first_second + 1;
-        else if (since_start < cycles_per_ms * 2000u) second_second = second_second + 1;
+        if (since_start < cycles_per_ms * 1000U) {
+            first_second = first_second + 1;
+        } else if (since_start < cycles_per_ms * 2000U) {
+            second_second = second_second + 1;
+        }
     }
 };
 
-} // namespace profiling
+}  // namespace profiling
 
 #ifdef SERVO_REFERENCE_TRACE
 struct ServoReferenceSample {
@@ -152,19 +185,21 @@ inline volatile ServoReferenceSample servo_reference_trace[64]{};
 inline volatile uint32_t servo_reference_trace_count = 0;
 inline uint32_t servo_reference_trace_tick = 0;
 // Eight samples/s on the 40 kHz control clock; read the ring after stopping.
-#define VB_PROFILE_REFERENCE_TRACE(state_expr, position_expr, velocity_expr, clock_tick) do { \
-    if (servo_reference_trace_count == 0 || uint32_t((clock_tick) - servo_reference_trace_tick) >= 5000U) { \
-        const auto reference_state = (state_expr); \
-        auto& sample = servo_reference_trace[servo_reference_trace_count & 63U]; \
-        sample.tick = (clock_tick); \
-        sample.reference_position = reference_state.position; \
-        sample.reference_velocity = reference_state.velocity; \
-        sample.measured_position = (position_expr); \
-        sample.measured_velocity = (velocity_expr); \
-        servo_reference_trace_tick = (clock_tick); \
-        servo_reference_trace_count = servo_reference_trace_count + 1; \
-    } \
-} while (false);
+#define VB_PROFILE_REFERENCE_TRACE(state_expr, position_expr, velocity_expr, clock_tick) \
+    do {                                                                                 \
+        if (servo_reference_trace_count == 0 ||                                          \
+            uint32_t((clock_tick) - servo_reference_trace_tick) >= 5000U) {              \
+            const auto reference_state = (state_expr);                                   \
+            auto& sample = servo_reference_trace[servo_reference_trace_count & 63U];     \
+            sample.tick = (clock_tick);                                                  \
+            sample.reference_position = reference_state.position;                        \
+            sample.reference_velocity = reference_state.velocity;                        \
+            sample.measured_position = (position_expr);                                  \
+            sample.measured_velocity = (velocity_expr);                                  \
+            servo_reference_trace_tick = (clock_tick);                                   \
+            servo_reference_trace_count = servo_reference_trace_count + 1;               \
+        }                                                                                \
+    } while (false);
 #else
 #define VB_PROFILE_REFERENCE_TRACE(state, position, velocity, tick)
 #endif
@@ -225,13 +260,18 @@ inline volatile uint16_t raw_value = 0;
 #ifdef FOC_PROFILE
 #define VB_PROFILE_BEGIN(name) const uint32_t name = profiling::cycles();
 #define VB_PROFILE_COUNT(counter) counter = counter + 1;
-#define VB_PROFILE_END(maximum, start) do { \
-    const uint32_t elapsed = profiling::cycles() - (start); \
-    if (elapsed > (maximum)) (maximum) = elapsed; \
-} while (false);
-#define VB_PROFILE_RECORD_IF(condition, counter, maximum, start) do { \
-    if (condition) { VB_PROFILE_COUNT(counter) VB_PROFILE_END(maximum, start) } \
-} while (false);
+#define VB_PROFILE_END(maximum, start)                          \
+    do {                                                        \
+        const uint32_t elapsed = profiling::cycles() - (start); \
+        if (elapsed > (maximum))                                \
+            (maximum) = elapsed;                                \
+    } while (false);
+#define VB_PROFILE_RECORD_IF(condition, counter, maximum, start)     \
+    do {                                                             \
+        if (condition) {                                             \
+            VB_PROFILE_COUNT(counter) VB_PROFILE_END(maximum, start) \
+        }                                                            \
+    } while (false);
 #else
 #define VB_PROFILE_BEGIN(name)
 #define VB_PROFILE_COUNT(counter)
@@ -240,10 +280,13 @@ inline volatile uint16_t raw_value = 0;
 #endif
 
 #ifdef FOC_PROFILE_DETAILED
-#define VB_PROFILE_DETAIL_BEGIN() const uint32_t start_total = profiling::cycles(); uint32_t t_start = profiling::cycles();
+#define VB_PROFILE_DETAIL_BEGIN()                     \
+    const uint32_t start_total = profiling::cycles(); \
+    uint32_t t_start = profiling::cycles();
 #define VB_PROFILE_DETAIL_START() t_start = profiling::cycles();
 #define VB_PROFILE_DETAIL_END(field, start) field = profiling::cycles() - (start);
-#define VB_PROFILE_DETAIL_SPLIT(field) VB_PROFILE_DETAIL_END(field, t_start) VB_PROFILE_DETAIL_START()
+#define VB_PROFILE_DETAIL_SPLIT(field) \
+    VB_PROFILE_DETAIL_END(field, t_start) VB_PROFILE_DETAIL_START()
 #else
 #define VB_PROFILE_DETAIL_BEGIN()
 #define VB_PROFILE_DETAIL_START()

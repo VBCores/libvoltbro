@@ -10,18 +10,18 @@ HAL_StatusTypeDef BLDCController::init() {
         }
     }
 
-    HAL_StatusTypeDef result = HAL_TIM_PWM_Start(htim, TIM_CHANNEL_1); // A-phase
+    HAL_StatusTypeDef result = HAL_TIM_PWM_Start(htim, TIM_CHANNEL_1);  // A-phase
     if (result != HAL_OK) {
         return result;
     }
 
     inverter.start();
 
-    result = HAL_TIM_PWM_Start(htim, TIM_CHANNEL_2); // B-phase
+    result = HAL_TIM_PWM_Start(htim, TIM_CHANNEL_2);  // B-phase
     if (result != HAL_OK) {
         return result;
     }
-    result = HAL_TIM_PWM_Start(htim, TIM_CHANNEL_3); // C-phase
+    result = HAL_TIM_PWM_Start(htim, TIM_CHANNEL_3);  // C-phase
     if (result != HAL_OK) {
         return result;
     }
@@ -33,7 +33,7 @@ HAL_StatusTypeDef BLDCController::stop() {
     // Always reset control to a neutral voltage target before disabling the bridge.
     // This prevents stale POSITION/VELOCITY/TORQUE/UNIVERSAL set-points from being reused
     // on the next enable cycle.
-    (void)set_voltage_point(0.0f);
+    (void)set_voltage_point(0.0F);
     drive_info.en_pin.reset();
     _is_on = false;
     return HAL_OK;
@@ -41,7 +41,7 @@ HAL_StatusTypeDef BLDCController::stop() {
 
 HAL_StatusTypeDef BLDCController::start() {
     // Start from a neutral control target to avoid immediate re-application of stale commands.
-    (void)set_voltage_point(0.0f);
+    (void)set_voltage_point(0.0F);
     for (int i = 0; i < 3; i++) {
         drive_info.en_pin.reset();
         HAL_Delay(10);
@@ -55,11 +55,12 @@ HAL_StatusTypeDef BLDCController::start() {
 }
 
 HAL_StatusTypeDef BLDCController::set_state(bool state) {
-    if (state == _is_on) return HAL_OK;
+    if (state == _is_on) {
+        return HAL_OK;
+    }
     if (state) {
         return start();
-    }
-    else {
+    } else {
         return stop();
     }
 }
@@ -89,7 +90,8 @@ void BLDCController::detect_stall(double passed_time_abs) {
         // TODO: burst
         // if (drive->is_bursting) {
         if ((cur_time - stall_start_time) > drive_info.stall_timeout) {
-            drive_runtime_config.current_limit = std::min(drive_info.stall_current, drive_runtime_config.user_current_limit);
+            drive_runtime_config.current_limit =
+                std::min(drive_info.stall_current, drive_runtime_config.user_current_limit);
             // drive->is_bursting = false;
         }
     }

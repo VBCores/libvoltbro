@@ -5,10 +5,14 @@
 
 #define VOLTBRO_BASE_CONFIG_TYPE_ID UINT32_C(0x01234567)
 #define VOLTBRO_DEFAULT_SERIAL_BAUD UINT32_C(115200)
+// Shared with the C bootloader. Keep unsigned preprocessor constants.
+// NOLINTBEGIN(cppcoreguidelines-macro-to-enum,modernize-macro-to-enum)
 #define VOLTBRO_DEFAULT_CAN_NOMINAL_BAUD 4U
 #define VOLTBRO_DEFAULT_CAN_DATA_BAUD 3U
+// NOLINTEND(cppcoreguidelines-macro-to-enum,modernize-macro-to-enum)
 
 /* Stable EEPROM prefix shared by C bootloaders and C++ applications. */
+// NOLINTNEXTLINE(modernize-use-using) -- C-compatible type name.
 typedef struct __attribute__((packed)) BaseConfigData {
     uint32_t type_id;
     uint32_t serial_baud;
@@ -33,17 +37,26 @@ _Static_assert(offsetof(BaseConfigData, name) == 12, "Name ABI");
 
 static inline int voltbro_serial_baud_valid(uint32_t baud) {
     switch (baud) {
-        case 9600: case 19200: case 38400: case 57600: case 115200:
-        case 230400: case 460800: case 921600: case 1000000: return 1;
-        default: return 0;
+        case 9600:
+        case 19200:
+        case 38400:
+        case 57600:
+        case 115200:
+        case 230400:
+        case 460800:
+        case 921600:
+        case 1000000:
+            return 1;
+        default:
+            return 0;
     }
 }
 
 /* Node zero is unassigned; applications decide whether a CAN node is required. */
 static inline int voltbro_base_config_valid(const BaseConfigData* config) {
     return config->type_id == VOLTBRO_BASE_CONFIG_TYPE_ID && config->node_id <= 127 &&
-        config->fdcan_nominal_baud <= 4 && config->fdcan_data_baud <= 3 &&
-        voltbro_serial_baud_valid(config->serial_baud) && config->name[15] == '\0';
+           config->fdcan_nominal_baud <= 4 && config->fdcan_data_baud <= 3 &&
+           voltbro_serial_baud_valid(config->serial_baud) && config->name[15] == '\0';
 }
 
 static inline uint8_t voltbro_can_nominal_prescaler(uint8_t baud) {

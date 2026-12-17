@@ -11,6 +11,7 @@
 
 class STSPIN32G4 {
 public:
+    // NOLINTNEXTLINE(performance-enum-size) -- Match the HAL I2C MemAddress parameter.
     enum class Register : uint16_t {
         CLEAR = 0x09,
         STANDBY = 0x0A,
@@ -28,21 +29,19 @@ private:
     I2C_HandleTypeDef* const hi2c;
     const GpioPin wake_pin;
 
-    static constexpr uint16_t to_address(Register reg) {
-        return static_cast<uint16_t>(reg);
-    }
+    static constexpr uint16_t to_address(Register reg) { return static_cast<uint16_t>(reg); }
 
-    HAL_StatusTypeDef is_device_ready(uint32_t trials = 2U, uint32_t timeout_ms = 10U) const;
-    HAL_StatusTypeDef write_register(Register reg, uint8_t value) const;
-    HAL_StatusTypeDef write_lock_register(uint8_t value) const;
+    [[nodiscard]] HAL_StatusTypeDef is_device_ready(uint32_t trials = 2U, uint32_t timeout_ms = 10U)
+        const;
+    [[nodiscard]] HAL_StatusTypeDef write_register(Register reg, uint8_t value) const;
+    [[nodiscard]] HAL_StatusTypeDef write_lock_register(uint8_t value) const;
 
 public:
-    STSPIN32G4(I2C_HandleTypeDef* hi2c, GpioPin wake_pin)
-        : hi2c(hi2c), wake_pin(wake_pin) {}
+    STSPIN32G4(I2C_HandleTypeDef* hi2c, GpioPin wake_pin) : hi2c(hi2c), wake_pin(wake_pin) {}
 
-    HAL_StatusTypeDef clear_faults() const;
-    HAL_StatusTypeDef wake(uint32_t timeout_ms = 50U) const;
-    HAL_StatusTypeDef request_standby() const;
+    [[nodiscard]] HAL_StatusTypeDef clear_faults() const;
+    [[nodiscard]] HAL_StatusTypeDef wake(uint32_t timeout_ms = 50U) const;
+    [[nodiscard]] HAL_StatusTypeDef request_standby() const;
 };
 
 #endif

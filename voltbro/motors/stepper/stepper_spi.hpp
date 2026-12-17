@@ -32,27 +32,22 @@ struct StepperSPIConfig {
 namespace tmc5160 {
 
 namespace detail {
-    constexpr void runtime_check(bool condition) {
-        if (!std::is_constant_evaluated()) {
-            assert_param(condition);
-        }
-    }
-    [[nodiscard]] constexpr uint32_t pack_ihold_irun(
-        uint8_t ihold,
-        uint8_t irun,
-        uint8_t iholddelay
-    ) {
-        return (static_cast<uint32_t>(iholddelay & 0x0F) << 16)
-            | (static_cast<uint32_t>(irun & 0x1F) << 8)
-            | static_cast<uint32_t>(ihold & 0x1F);
-    }
-
-    [[nodiscard]] constexpr uint32_t pack_chopconf_mres(uint8_t mres_code) {
-        return static_cast<uint32_t>(mres_code) << 24;
+constexpr void runtime_check([[maybe_unused]] bool condition) {
+    if (!std::is_constant_evaluated()) {
+        assert_param(condition);
     }
 }
+constexpr uint32_t pack_ihold_irun(uint8_t ihold, uint8_t irun, uint8_t iholddelay) {
+    return (static_cast<uint32_t>(iholddelay & 0x0F) << 16) |
+           (static_cast<uint32_t>(irun & 0x1F) << 8) | static_cast<uint32_t>(ihold & 0x1F);
+}
 
-enum class MicrostepResolution: uint8_t {
+constexpr uint32_t pack_chopconf_mres(uint8_t mres_code) {
+    return static_cast<uint32_t>(mres_code) << 24;
+}
+}  // namespace detail
+
+enum class MicrostepResolution : uint8_t {
     microsteps_256 = 0,  // Native internal-motion-controller resolution
     microsteps_128 = 1,
     microsteps_64 = 2,
@@ -78,8 +73,8 @@ struct RegisterConfig {
     // Range: 0..31, using the same current-scale units as IHOLD.
     uint8_t irun = 6;
 
-    // IHOLDDELAY controls how gradually the current decays from IRUN to IHOLD after TPOWERDOWN expires.
-    // Range: 0..15.
+    // IHOLDDELAY controls how gradually the current decays from IRUN to IHOLD after TPOWERDOWN
+    // expires. Range: 0..15.
     uint8_t iholddelay = 7;
 
     // Microstep resolution programmed into CHOPCONF.MRES.
@@ -103,7 +98,8 @@ struct RegisterConfig {
     uint32_t vmax = 100000;
 
     // DMAX is the deceleration above V1.
-    // Range: 0..65535 [usteps / ta^2]. If A1=0 disables the dedicated A1/D1 phase, DMAX becomes the active deceleration setting.
+    // Range: 0..65535 [usteps / ta^2]. If A1=0 disables the dedicated A1/D1 phase, DMAX becomes the
+    // active deceleration setting.
     uint16_t dmax = 50000;
 
     // D1 is the first deceleration phase between V1 and VSTOP.
@@ -111,7 +107,8 @@ struct RegisterConfig {
     uint16_t d1 = 1400;
 
     // VSTOP is the near-zero stop velocity used at the end of a positioning move.
-    // Range: 1..(2^18)-1 [usteps / t] in positioning mode. Datasheet recommends non-zero; 10 is a common safe default.
+    // Range: 1..(2^18)-1 [usteps / t] in positioning mode. Datasheet recommends non-zero; 10 is a
+    // common safe default.
     uint32_t vstop = 10;
 };
 
@@ -136,17 +133,11 @@ struct Diagnostics {
     // to bring the driver back into the expected state.
     uint32_t fault_reset_count = 0;
 
-    bool has_reset() const {
-        return (gstat & 0x00000001U) != 0;
-    }
+    bool has_reset() const { return (gstat & 0x00000001U) != 0; }
 
-    bool has_driver_error() const {
-        return (gstat & 0x00000002U) != 0;
-    }
+    bool has_driver_error() const { return (gstat & 0x00000002U) != 0; }
 
-    bool has_charge_pump_undervoltage() const {
-        return (gstat & 0x00000004U) != 0;
-    }
+    bool has_charge_pump_undervoltage() const { return (gstat & 0x00000004U) != 0; }
 };
 
 // Build the exact SPI register writes used to configure the TMC5160 ramp generator.
@@ -157,8 +148,7 @@ struct Diagnostics {
 // - SW_MODE = 0
 // - RAMPMODE = 0 (target position mode)
 // - XACTUAL starts from 0
-[[nodiscard]] constexpr auto build_register_config(
-    const RegisterConfig& config
+constexpr auto build_register_config(const RegisterConfig& config
 ) -> std::array<RegisterWrite, 14> {
     detail::runtime_check(config.ihold <= 31);
     detail::runtime_check(config.irun <= 31);
@@ -169,11 +159,9 @@ struct Diagnostics {
     detail::runtime_check((config.vstop > 0) && (config.vstop <= 0x0003FFFF));
 
     constexpr uint32_t default_chopconf =
-        detail::pack_chopconf_mres(static_cast<uint8_t>(MicrostepResolution::microsteps_256))
-        | (static_cast<uint32_t>(2) << 15)
-        | (static_cast<uint32_t>(3) << 7)
-        | (static_cast<uint32_t>(5) << 4)
-        | 5U;
+        detail::pack_chopconf_mres(static_cast<uint8_t>(MicrostepResolution::microsteps_256)) |
+        (static_cast<uint32_t>(2) << 15) | (static_cast<uint32_t>(3) << 7) |
+        (static_cast<uint32_t>(5) << 4) | 5U;
 
     uint32_t chopconf = default_chopconf;
     chopconf &= ~(static_cast<uint32_t>(0x0F) << 24);
@@ -181,29 +169,33 @@ struct Diagnostics {
 
     return {{
         {0x80, 0x00000000},  // GCONF = 0: no special global flags enabled
-        {0xEC, chopconf},  // CHOPCONF: SpreadCycle baseline with configured MRES, TOFF=5, HSTRT=5, HEND=3, TBL=2
-        {0x90, detail::pack_ihold_irun(config.ihold, config.irun, config.iholddelay)},  // IHOLD_IRUN
-        {0x91, 0x0000000A},  // TPOWERDOWN = 10: delay before dropping from run current after standstill is detected
-        {0xF0, 0x00000000},  // SW_MODE = 0: no reference-switch actions, no soft stop, no StallGuard stop/latching enabled
+        {0xEC, chopconf
+        },  // CHOPCONF: SpreadCycle baseline with configured MRES, TOFF=5, HSTRT=5, HEND=3, TBL=2
+        {0x90, detail::pack_ihold_irun(config.ihold, config.irun, config.iholddelay)
+        },  // IHOLD_IRUN
+        {0x91, 0x0000000A
+        },  // TPOWERDOWN = 10: delay before dropping from run current after standstill is detected
+        {0xF0, 0x00000000},  // SW_MODE = 0: no reference-switch actions, no soft stop, no
+                             // StallGuard stop/latching enabled
         {0xA4, static_cast<uint32_t>(config.a1)},  // A1: first acceleration below V1
         {0xA5, config.v1},  // V1: threshold velocity between A1 and AMAX / D1 and DMAX
         {0xA6, static_cast<uint32_t>(config.amax)},  // AMAX: acceleration above V1
-        {0xA7, config.vmax},  // VMAX: target cruise velocity for ramp motion
+        {0xA7, config.vmax},                         // VMAX: target cruise velocity for ramp motion
         {0xA8, static_cast<uint32_t>(config.dmax)},  // DMAX: deceleration above V1
-        {0xAA, static_cast<uint32_t>(config.d1)},  // D1: first deceleration below V1
+        {0xAA, static_cast<uint32_t>(config.d1)},    // D1: first deceleration below V1
         {0xAB, config.vstop},  // VSTOP: near-zero stop velocity for positioning mode
-        {0xA0, 0x00000000},  // RAMPMODE = 0: target-position mode using XTARGET
-        {0xA1, 0x00000000}  // XACTUAL = 0: initialize current ramp-generator position to zero
+        {0xA0, 0x00000000},    // RAMPMODE = 0: target-position mode using XTARGET
+        {0xA1, 0x00000000}     // XACTUAL = 0: initialize current ramp-generator position to zero
     }};
 }
 
-}
+}  // namespace tmc5160
 
 class StepperMotorSPI : public StepperBase, protected SPIMixin {
 protected:
     StepperSPIConfig config;
     tmc5160::RegisterConfig register_config;
-    arm_atomic(int32_t) position;
+    arm_atomic(int32_t) position = 0;
     arm_atomic(uint8_t) last_spi_status = 0;
     arm_atomic(uint32_t) last_gstat = 0;
     arm_atomic(uint32_t) last_ramp_stat = 0;
@@ -211,7 +203,9 @@ protected:
     arm_atomic(uint32_t) fault_reset_count = 0;
 
     template <size_t N>
-    HAL_StatusTypeDef send_register_writes(const std::array<tmc5160::RegisterWrite, N>& register_writes) {
+    HAL_StatusTypeDef send_register_writes(
+        const std::array<tmc5160::RegisterWrite, N>& register_writes
+    ) {
         for (const auto& register_write : register_writes) {
             if (write_register(register_write.address, register_write.value) != HAL_OK) {
                 return HAL_ERROR;
@@ -220,7 +214,8 @@ protected:
         return HAL_OK;
     }
 
-    HAL_StatusTypeDef transfer_datagram(uint8_t address, uint32_t value, uint8_t* spi_status, uint32_t* out) {
+    HAL_StatusTypeDef
+    transfer_datagram(uint8_t address, uint32_t value, uint8_t* spi_status, uint32_t* out) {
         const uint8_t tx_buffer[5] = {
             address,
             static_cast<uint8_t>((value >> 24) & 0xFF),
@@ -232,7 +227,8 @@ protected:
 
         config.spi_ss.reset();
         delay_cpu_cycles(CYCLES_100NS_160Mhz * 10 * 11);
-        const HAL_StatusTypeDef status = spi_transmit_receive_buffer8(tx_buffer, rx_buffer, sizeof(tx_buffer));
+        const HAL_StatusTypeDef status =
+            spi_transmit_receive_buffer8(tx_buffer, rx_buffer, sizeof(tx_buffer));
         config.spi_ss.set();
         if (status != HAL_OK) {
             return status;
@@ -243,10 +239,9 @@ protected:
             *spi_status = rx_buffer[0];
         }
         if (out != nullptr) {
-            *out = (static_cast<uint32_t>(rx_buffer[1]) << 24)
-                | (static_cast<uint32_t>(rx_buffer[2]) << 16)
-                | (static_cast<uint32_t>(rx_buffer[3]) << 8)
-                | static_cast<uint32_t>(rx_buffer[4]);
+            *out = (static_cast<uint32_t>(rx_buffer[1]) << 24) |
+                   (static_cast<uint32_t>(rx_buffer[2]) << 16) |
+                   (static_cast<uint32_t>(rx_buffer[3]) << 8) | static_cast<uint32_t>(rx_buffer[4]);
         }
         return HAL_OK;
     }
@@ -264,21 +259,19 @@ protected:
         }
         return transfer_datagram(address, 0x00000000, &spi_status, out);
     }
+
 public:
     StepperMotorSPI(
         const StepperSPIConfig&& driver,
         GpioPin&& enn_pin,
         const tmc5160::RegisterConfig& register_config = {}
-    ):
-        StepperBase(std::forward<GpioPin&&>(enn_pin)),
-        SPIMixin(driver.spi),
-        config(std::move(driver)),
-        register_config(register_config)
-    {};
+    )
+        : StepperBase(std::forward<GpioPin&&>(enn_pin)),
+          SPIMixin(driver.spi),
+          config(std::move(driver)),
+          register_config(register_config) {};
 
-    int32_t get_position() {
-        return position;
-    }
+    int32_t get_position() { return position; }
 
     tmc5160::Diagnostics get_diagnostics() const {
         return tmc5160::Diagnostics{
@@ -377,13 +370,9 @@ public:
         return send_config();
     }
 
-    virtual void set_target(int32_t value) {
-        write_register(0xAD, std::bit_cast<uint32_t>(value));
-    }
+    virtual void set_target(int32_t value) { write_register(0xAD, std::bit_cast<uint32_t>(value)); }
 
-    void update() override {
-        update_position();
-    }
+    void update() override { update_position(); }
 };
 
 #endif

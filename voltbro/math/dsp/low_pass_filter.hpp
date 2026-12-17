@@ -10,18 +10,18 @@
 #include <math.h>
 #endif
 
-#include "voltbro/utils.hpp"
 #include "filter.hpp"
+#include "voltbro/utils.hpp"
 
-class LowPassFilter: public AbstractFilter {
+class LowPassFilter : public AbstractFilter {
 public:
     const float beta;
-    LowPassFilter(float beta = 0.5): beta(beta) {};
+    LowPassFilter(float beta = 0.5) : beta(beta) {};
 
-    inline float operator () (float prev_value, float new_value) const override {
+    inline float operator()(float prev_value, float new_value) const override {
         if (is_close(beta, 1)) {
             return new_value;
         }
-        return (float)((1.0f - beta) * prev_value + beta * new_value);
+        return (float)((1.0F - beta) * prev_value + beta * new_value);
     }
 };

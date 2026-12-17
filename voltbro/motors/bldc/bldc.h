@@ -4,21 +4,22 @@
 #include "stm32g4xx_hal.h"
 #if defined(HAL_TIM_MODULE_ENABLED) && defined(HAL_ADC_MODULE_ENABLED)
 
-#include <cstdint>
-#include <optional>
-#include <array>
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <optional>
 
-#include "voltbro/utils.hpp"
-#include "voltbro/math/math_ops.hpp"
-#include "voltbro/math/regulators/pid.hpp"
-#include "voltbro/encoders/hall_sensor/hall_sensor.h"
+#include "../motor_commons.hpp"
 #include "voltbro/devices/gpio.hpp"
 #include "voltbro/devices/inverter.hpp"
-#include "../motor_commons.hpp"
+#include "voltbro/encoders/hall_sensor/hall_sensor.h"
+#include "voltbro/math/math_ops.hpp"
+#include "voltbro/math/regulators/pid.hpp"
+#include "voltbro/utils.hpp"
 
-enum class SetPointType: uint8_t  {
+enum class SetPointType : uint8_t {
     VELOCITY = 0,
     TORQUE = 1,
     POSITION = 2,
@@ -26,10 +27,10 @@ enum class SetPointType: uint8_t  {
     UNIVERSAL = 4
 };
 
-enum class DrivePhase: uint8_t { PHASE_A = 0, PHASE_B = 1, PHASE_C = 2 };
+enum class DrivePhase : uint8_t { PHASE_A = 0, PHASE_B = 1, PHASE_C = 2 };
 
 struct DriveInfo {
-    float torque_const; // Output-shaft torque per q-axis ampere, N m/A.
+    float torque_const;  // Output-shaft torque per q-axis ampere, N m/A.
     float max_current;
     float max_torque;
     float stall_current;
@@ -42,14 +43,13 @@ struct DriveInfo {
     const CommonDriverConfig common;
 };
 
-
 /*
  * Base for BLDC motors. Controls PWM, stall detection, current sensing, and runtime config
  */
-class BLDCController: public AbstractMotor {
+class BLDCController : public AbstractMotor {
 protected:
     FORCE_INLINE bool is_symmetric_limit_set(float limit) const {
-        return std::isfinite(limit) && (limit > 0.0f);
+        return std::isfinite(limit) && (limit > 0.0F);
     }
 
     FORCE_INLINE bool is_within_symmetric_limit(float value, float limit) const {
@@ -66,9 +66,9 @@ protected:
     FORCE_INLINE float get_effective_torque_limit() const {
         const float torque_from_current = get_torque_limit_from_current();
         const float torque_from_limit =
-            is_symmetric_limit_set(drive_runtime_config.user_torque_limit) ?
-                drive_runtime_config.user_torque_limit :
-                NAN;
+            is_symmetric_limit_set(drive_runtime_config.user_torque_limit)
+                ? drive_runtime_config.user_torque_limit
+                : NAN;
 
         if (std::isnan(torque_from_limit)) {
             return torque_from_current;
@@ -80,7 +80,9 @@ protected:
     }
 
     FORCE_INLINE bool is_angle_target_valid(float angle) const {
-        if (!std::isfinite(angle)) return false;
+        if (!std::isfinite(angle)) {
+            return false;
+        }
         const float lower = drive_runtime_config.user_position_lower_limit;
         const float upper = drive_runtime_config.user_position_upper_limit;
         if (std::isfinite(lower) && (angle < lower)) {
@@ -93,11 +95,13 @@ protected:
     }
 
     FORCE_INLINE bool is_velocity_target_valid(float velocity) const {
-        return std::isfinite(velocity) && is_within_symmetric_limit(velocity, drive_runtime_config.user_speed_limit);
+        return std::isfinite(velocity) &&
+               is_within_symmetric_limit(velocity, drive_runtime_config.user_speed_limit);
     }
 
     FORCE_INLINE bool is_torque_target_valid(float torque) const {
-        return std::isfinite(torque) && is_within_symmetric_limit(torque, get_effective_torque_limit());
+        return std::isfinite(torque) &&
+               is_within_symmetric_limit(torque, get_effective_torque_limit());
     }
 
     FORCE_INLINE float get_direction_multiplier() const {
@@ -112,8 +116,8 @@ protected:
     arm_atomic(SetPointType) point_type = SetPointType::VOLTAGE;
     arm_atomic(float) target = 0;
 
-    arm_atomic(float) shaft_angle;
-    arm_atomic(float) shaft_velocity;
+    arm_atomic(float) shaft_angle = 0;
+    arm_atomic(float) shaft_velocity = 0;
     arm_atomic(float) shaft_torque = 0;
     arm_atomic(bool) _is_on = false;
     arm_atomic(bool) is_stalling = false;
@@ -123,24 +127,25 @@ protected:
 
     void set_point(SetPointType type, float value) {
         CRITICAL_SECTION({
-            if (point_type != type) reset_control();
+            if (point_type != type)
+                reset_control();
             point_type = type;
             target = value;
         })
     }
+
 public:
     BLDCController(
         const DriveRuntimeConfig& runtime_config,
         const DriveInfo& drive_info,
         TIM_HandleTypeDef* htim,
         BaseInverter& inverter
-    ):
-        AbstractMotor(),
-        drive_info(drive_info),
-        inverter(inverter),
-        full_pwm(htim->Instance->ARR),
-        htim(htim)
-    {
+    )
+        : AbstractMotor(),
+          drive_info(drive_info),
+          inverter(inverter),
+          full_pwm(htim->Instance->ARR),
+          htim(htim) {
         if (!set_runtime_config(runtime_config)) {
             exit(-1);
         }
@@ -150,33 +155,39 @@ public:
         CRITICAL_SECTION({ drive_info.torque_const = value; })
     }
 
-    virtual bool check_runtime_config(const DriveRuntimeConfig& runtime_config) override {
-        if ((runtime_config.user_angle_direction != -1) && (runtime_config.user_angle_direction != 1)) {
+    bool check_runtime_config(const DriveRuntimeConfig& runtime_config) override {
+        if ((runtime_config.user_angle_direction != -1) &&
+            (runtime_config.user_angle_direction != 1)) {
             return false;
         }
-        if (
-            std::isfinite(runtime_config.user_speed_limit) &&
-            (runtime_config.user_speed_limit < 0.0f)
-        ) {
+        if (std::isfinite(runtime_config.user_speed_limit) &&
+            (runtime_config.user_speed_limit < 0.0F)) {
             return false;
         }
         return AbstractMotor::check_runtime_config(runtime_config);
     }
     /** Resolve user limits against ratings without lifting an active stall reduction. */
-    virtual HAL_StatusTypeDef apply_runtime_config() override {
-        if (std::isnan(drive_runtime_config.user_current_limit) || drive_runtime_config.user_current_limit <= 0) {
+    HAL_StatusTypeDef apply_runtime_config() override {
+        if (std::isnan(drive_runtime_config.user_current_limit) ||
+            drive_runtime_config.user_current_limit <= 0) {
             drive_runtime_config.user_current_limit = drive_info.max_current;
         }
-        if (std::isnan(drive_runtime_config.user_torque_limit) || drive_runtime_config.user_torque_limit <= 0) {
+        if (std::isnan(drive_runtime_config.user_torque_limit) ||
+            drive_runtime_config.user_torque_limit <= 0) {
             drive_runtime_config.user_torque_limit = drive_info.max_torque;
         }
         // Runtime limits are effective values; persistent user settings remain unchanged.
-        drive_runtime_config.user_current_limit = std::min(drive_runtime_config.user_current_limit, drive_info.max_current);
-        drive_runtime_config.user_torque_limit = std::min(drive_runtime_config.user_torque_limit, drive_info.max_torque);
+        drive_runtime_config.user_current_limit =
+            std::min(drive_runtime_config.user_current_limit, drive_info.max_current);
+        drive_runtime_config.user_torque_limit =
+            std::min(drive_runtime_config.user_torque_limit, drive_info.max_torque);
         if (!is_stalling || std::isnan(drive_runtime_config.current_limit)) {
             drive_runtime_config.current_limit = drive_runtime_config.user_current_limit;
         } else {
-            drive_runtime_config.current_limit = std::min(drive_runtime_config.current_limit, drive_runtime_config.user_current_limit);
+            drive_runtime_config.current_limit = std::min(
+                drive_runtime_config.current_limit,
+                drive_runtime_config.user_current_limit
+            );
         }
         return AbstractMotor::apply_runtime_config();
     }
@@ -204,28 +215,20 @@ public:
         return true;
     }
     FORCE_INLINE virtual bool set_voltage_point(float voltage) {
-        if (!std::isfinite(voltage)) return false;
+        if (!std::isfinite(voltage)) {
+            return false;
+        }
         set_point(SetPointType::VOLTAGE, voltage * get_direction_multiplier());
         return true;
     }
-    const DriveInfo& get_info() const {
-        return drive_info;
-    }
-    const BaseInverter& get_inverter() const {
-        return inverter;
-    }
-    FORCE_INLINE bool is_on() const {
-        return _is_on;
-    }
+    const DriveInfo& get_info() const { return drive_info; }
+    const BaseInverter& get_inverter() const { return inverter; }
+    FORCE_INLINE bool is_on() const { return _is_on; }
     FORCE_INLINE float get_angle() const {
         return shaft_angle * get_direction_multiplier() + drive_runtime_config.user_angle_offset;
     }
-    FORCE_INLINE float get_velocity() const {
-        return shaft_velocity * get_direction_multiplier();
-    }
-    FORCE_INLINE float get_voltage() const {
-        return inverter.get_busV();
-    }
+    FORCE_INLINE float get_velocity() const { return shaft_velocity * get_direction_multiplier(); }
+    FORCE_INLINE float get_voltage() const { return inverter.get_busV(); }
     FORCE_INLINE virtual float get_torque() const {
         return shaft_torque * get_direction_multiplier();
     }
@@ -253,6 +256,7 @@ static FORCE_INLINE float get_current(Inverter& inverter, DrivePhase current_rel
         case DrivePhase::PHASE_C:
             return -inverter.get_C();
     }
+    std::abort();
 }
 
 #endif

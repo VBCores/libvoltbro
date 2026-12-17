@@ -1,12 +1,12 @@
 #pragma once
 #if defined(STM32G4) || defined(STM32_G)
 
+#include "consts.h"
+#include "math_ops.hpp"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#include "math_ops.hpp"
-#include "consts.h"
 
 inline void Park(float alpha, float beta, float theta, float* d, float* q) {
     float cosine = arm_cos_f32(theta);
@@ -28,13 +28,13 @@ inline void InvPark(float d, float q, float theta, float* alpha, float* beta) {
 
 inline void Clarke(float a, float b, float* alpha, float* beta) {
     *alpha = a;
-    *beta = INV_SQRT3 * (a + 2.0f * b);
+    *beta = INV_SQRT3 * (a + 2.0F * b);
 }
 
 inline void InvClarke(float alpha, float beta, float* a, float* b, float* c) {
     *a = alpha;
-    *b = 0.5f * (-alpha + SQRT3 * beta);
-    *c = 0.5f * (-alpha - SQRT3 * beta);
+    *b = 0.5F * (-alpha + SQRT3 * beta);
+    *c = 0.5F * (-alpha - SQRT3 * beta);
 }
 
 inline void dq0(float sf, float cf, float a, float b, float c, float* d, float* q) {
@@ -45,8 +45,8 @@ inline void dq0(float sf, float cf, float a, float b, float c, float* d, float* 
     // float cf = arm_cos_f32(theta);
     // float sf = arm_sin_f32(theta);
 
-    *d = TWO_THIRDS * (cf * a + (HALF_SQRT3 * sf - .5f * cf) * b +
-                       (-HALF_SQRT3 * sf - .5f * cf) * c);  /// Faster DQ0 Transform
+    *d = TWO_THIRDS * (cf * a + (HALF_SQRT3 * sf - .5f * cf) * b + (-HALF_SQRT3 * sf - .5f * cf) * c
+                      );  /// Faster DQ0 Transform
     *q = TWO_THIRDS *
          (-sf * a - (-HALF_SQRT3 * cf - .5f * sf) * b - (HALF_SQRT3 * cf - .5f * sf) * c);
 }
@@ -67,10 +67,10 @@ inline void svm(float v_bus, float u, float v, float w, float* dtc_u, float* dtc
     /// Space Vector Modulation ///
     /// u,v,w amplitude = v_bus for full modulation depth ///
 
-    #define DTC_MIN 0
-    #define DTC_MAX 1
+#define DTC_MIN 0
+#define DTC_MAX 1
 
-    float v_offset = (fminf3(u, v, w) + fmaxf3(u, v, w)) / 2.0f;
+    float v_offset = (fminf3(u, v, w) + fmaxf3(u, v, w)) / 2.0F;
     *dtc_u = fminf(fmaxf(((u - v_offset) / v_bus + .5f), DTC_MIN), DTC_MAX);
     *dtc_v = fminf(fmaxf(((v - v_offset) / v_bus + .5f), DTC_MIN), DTC_MAX);
     *dtc_w = fminf(fmaxf(((w - v_offset) / v_bus + .5f), DTC_MIN), DTC_MAX);

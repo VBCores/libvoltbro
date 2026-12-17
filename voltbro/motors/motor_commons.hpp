@@ -20,21 +20,25 @@ struct CommonDriverConfig {
 constexpr float FLOAT_INF = std::numeric_limits<float>::infinity();
 
 struct DriveRuntimeConfig {
-    float current_limit = NAN;  // Real current limit for operation, can be modified by stall detection, etc.
+    float current_limit =
+        NAN;  // Real current limit for operation, can be modified by stall detection, etc.
 
     float user_current_limit = NAN;
     float user_torque_limit = NAN;
     float user_speed_limit = FLOAT_INF;
     float user_position_lower_limit = -FLOAT_INF;
     float user_position_upper_limit = FLOAT_INF;
-    float user_angle_offset = 0.0f;
+    float user_angle_offset = 0.0F;
     int8_t user_angle_direction = 1;
 };
 
 class AbstractMotor {
 protected:
     DriveRuntimeConfig drive_runtime_config;
+    // Defaulting this constructor changes VBDrive startup code with ARM GCC 12 and LTO.
+    // NOLINTNEXTLINE(hicpp-use-equals-default,modernize-use-equals-default)
     AbstractMotor() {}
+
 public:
     virtual HAL_StatusTypeDef init() = 0;
     virtual HAL_StatusTypeDef stop() = 0;
@@ -50,11 +54,9 @@ public:
     };
 
     virtual bool check_runtime_config(const DriveRuntimeConfig& runtime_config) {
-        if (
-            !std::isnan(runtime_config.user_position_lower_limit) &&
+        if (!std::isnan(runtime_config.user_position_lower_limit) &&
             !std::isnan(runtime_config.user_position_upper_limit) &&
-            runtime_config.user_position_upper_limit < runtime_config.user_position_lower_limit
-        ) {
+            runtime_config.user_position_upper_limit < runtime_config.user_position_lower_limit) {
             return false;
         }
         return true;
@@ -72,19 +74,14 @@ public:
         return true;
     }
 
-    const DriveRuntimeConfig& get_runtime_config() const {
-        return drive_runtime_config;
-    }
+    const DriveRuntimeConfig& get_runtime_config() const { return drive_runtime_config; }
 };
 
-inline float calculate_angle_simple(
-    const CommonDriverConfig& drive,
-    GenericEncoder& encoder
-) {
+inline float calculate_angle_simple(const CommonDriverConfig& drive, GenericEncoder& encoder) {
     float current_circle_part = (float)encoder.get_value() / (float)encoder.CPR;
 
     if (encoder.is_electrical) {
-        float circle_part_per_revolution = 1.0f / drive.ppairs;
+        float circle_part_per_revolution = 1.0F / drive.ppairs;
         int32_t revolutions = encoder.get_revolutions() % (int16_t)drive.ppairs;
         if (revolutions < 0) {
             revolutions += drive.ppairs;

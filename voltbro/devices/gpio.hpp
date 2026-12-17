@@ -9,29 +9,17 @@ class GpioPin {
 public:
     GpioPin(GPIO_TypeDef* port, pin pin_) : port_(port), pin_(pin_) {}
 
-    inline void set() const {
-        HAL_GPIO_WritePin(port_, pin_, GPIO_PIN_SET);
-    }
+    inline void set() const { HAL_GPIO_WritePin(port_, pin_, GPIO_PIN_SET); }
 
-    inline void reset() const {
-        HAL_GPIO_WritePin(port_, pin_, GPIO_PIN_RESET);
-    }
+    inline void reset() const { HAL_GPIO_WritePin(port_, pin_, GPIO_PIN_RESET); }
 
-    inline void toggle() const {
-        HAL_GPIO_TogglePin(port_, pin_);
-    }
+    inline void toggle() const { HAL_GPIO_TogglePin(port_, pin_); }
 
-    inline GPIO_PinState read() const {
-        return HAL_GPIO_ReadPin(port_, pin_);
-    }
+    inline GPIO_PinState read() const { return HAL_GPIO_ReadPin(port_, pin_); }
 
-    inline bool isSet() const {
-        return read() == GPIO_PIN_SET;
-    }
+    inline bool isSet() const { return read() == GPIO_PIN_SET; }
 
-    inline bool isReset() const {
-        return !isSet();
-    }
+    inline bool isReset() const { return !isSet(); }
 
     GPIO_TypeDef* getPort() const { return port_; }
     uint16_t getPin() const { return pin_; }

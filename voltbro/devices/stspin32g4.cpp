@@ -40,6 +40,7 @@ HAL_StatusTypeDef STSPIN32G4::wake(uint32_t timeout_ms) const {
 
     const uint32_t start_tick = HAL_GetTick();
     HAL_StatusTypeDef status = HAL_ERROR;
+    // NOLINTNEXTLINE(cppcoreguidelines-avoid-do-while) -- Poll once even for a zero timeout.
     do {
         status = is_device_ready(1U, 1U);
         if (status == HAL_OK) {

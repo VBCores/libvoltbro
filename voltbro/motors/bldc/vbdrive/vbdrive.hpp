@@ -5,23 +5,26 @@
 #if defined(STM32G4) || defined(STM32_G)
 #include "stm32g4xx_hal.h"
 #include "stm32g4xx_ll_adc.h"
-#include "stm32g4xx_ll_i2c.h"
 #include "stm32g4xx_ll_gpio.h"
+#include "stm32g4xx_ll_i2c.h"
 #include "stm32g4xx_ll_spi.h"
 #include "stm32g4xx_ll_tim.h"
 
-#if defined(HAL_TIM_MODULE_ENABLED) && defined(HAL_CORDIC_MODULE_ENABLED) && defined(HAL_ADC_MODULE_ENABLED) && defined(HAL_SPI_MODULE_ENABLED) && defined(HAL_I2C_MODULE_ENABLED)
+#if defined(HAL_TIM_MODULE_ENABLED) && defined(HAL_CORDIC_MODULE_ENABLED) && \
+    defined(HAL_ADC_MODULE_ENABLED) && defined(HAL_SPI_MODULE_ENABLED) &&    \
+    defined(HAL_I2C_MODULE_ENABLED)
 
-#include "../foc/foc.hpp"
-#include <voltbro/encoders/ASxxxx/AS5047P.hpp>
 #include <voltbro/devices/stspin32g4.hpp>
-#include <voltbro/math/dsp/low_pass_filter.hpp>
 #include <voltbro/eeprom/eeprom.hpp>
+#include <voltbro/encoders/ASxxxx/AS5047P.hpp>
+#include <voltbro/math/dsp/low_pass_filter.hpp>
+#include "../foc/foc.hpp"
+#include "main.h"
 #include "voltbro/generics/spi_mixin.hpp"
 
-class VBInverter final: public BaseInverter {
+class VBInverter final : public BaseInverter {
 private:
-    static constexpr float adc_conversion_factor = 3.3f / (1.0f * 4096.0f);
+    static constexpr float adc_conversion_factor = 3.3F / (1.0F * 4096.0F);
 
     const volatile uint32_t __attribute__((aligned(4))) ADC_1_buffer[4] = {};
     ADC_HandleTypeDef* hadc_1;
@@ -30,23 +33,20 @@ private:
 
     float stator_temperature = NAN;
     float mcu_temperature = NAN;
+
 public:
-    VBInverter(ADC_HandleTypeDef* hadc_1, ADC_HandleTypeDef* hadc_2):
-        hadc_1(hadc_1), hadc_2(hadc_2) {};
+    VBInverter(ADC_HandleTypeDef* hadc_1, ADC_HandleTypeDef* hadc_2)
+        : hadc_1(hadc_1), hadc_2(hadc_2) {};
 
     float get_stator_temperature() const { return stator_temperature; }
     float get_mcu_temperature() const { return mcu_temperature; }
 
-    FORCE_INLINE float read_raw_A() const {
-        return (float)ADC_1_buffer[0] * adc_conversion_factor;
-    }
-    FORCE_INLINE float read_raw_B() const {
-        return (float)ADC_2_buffer[0] * adc_conversion_factor;
-    }
+    FORCE_INLINE float read_raw_A() const { return (float)ADC_1_buffer[0] * adc_conversion_factor; }
+    FORCE_INLINE float read_raw_B() const { return (float)ADC_2_buffer[0] * adc_conversion_factor; }
     FORCE_INLINE float read_raw_V() const {
-        return 16.0f * (float)ADC_1_buffer[1] * adc_conversion_factor;
+        return 16.0F * (float)ADC_1_buffer[1] * adc_conversion_factor;
     }
-    void start() override{
+    void start() override {
         if (has_started()) {
             return;
         }
@@ -54,8 +54,11 @@ public:
 
         HAL_ADCEx_Calibration_Start(hadc_1, ADC_SINGLE_ENDED);
         HAL_ADCEx_Calibration_Start(hadc_2, ADC_SINGLE_ENDED);
-        HAL_ADC_Start_DMA(hadc_1, const_cast<uint32_t *>(ADC_1_buffer), 4);
-        HAL_ADC_Start_DMA(hadc_2, const_cast<uint32_t *>(ADC_2_buffer), 2);
+        // HAL takes unqualified addresses for the DMA targets. CPU access stays read-only.
+        // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast)
+        HAL_ADC_Start_DMA(hadc_1, const_cast<uint32_t*>(ADC_1_buffer), 4);
+        HAL_ADC_Start_DMA(hadc_2, const_cast<uint32_t*>(ADC_2_buffer), 2);
+        // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
 
         HAL_Delay(100);
 
@@ -75,12 +78,12 @@ public:
             return;
         }
 
-        constexpr float shunt_res = 0.003f;
-        constexpr float op_amp_gain = 20.0f;
+        constexpr float shunt_res = 0.003F;
+        constexpr float op_amp_gain = 20.0F;
         constexpr float conv_factor = shunt_res * op_amp_gain;
 
-        I_A = (read_raw_A() - I_A_offset ) / conv_factor;
-        I_B = (read_raw_B() - I_B_offset ) / conv_factor;
+        I_A = (read_raw_A() - I_A_offset) / conv_factor;
+        I_B = (read_raw_B() - I_B_offset) / conv_factor;
         busV = read_raw_V();
         I_C = -I_A - I_B;
     }
@@ -88,21 +91,21 @@ public:
     // Convert factory-calibrated MCU and beta-model NTC ADC readings to Celsius.
     void update_temperature() {
         const auto vref_adc = ADC_1_buffer[3];
-        if (!has_started() || vref_adc == 0 || vref_adc >= 4095 ||
-            ADC_1_buffer[2] == 0 || ADC_1_buffer[2] >= 4095 ||
-            *VREFINT_CAL_ADDR == 0 || *VREFINT_CAL_ADDR >= 4095 ||
+        if (!has_started() || vref_adc == 0 || vref_adc >= 4095 || ADC_1_buffer[2] == 0 ||
+            ADC_1_buffer[2] >= 4095 || *VREFINT_CAL_ADDR == 0 || *VREFINT_CAL_ADDR >= 4095 ||
             *TEMPSENSOR_CAL1_ADDR == 0 || *TEMPSENSOR_CAL2_ADDR >= 4095 ||
             *TEMPSENSOR_CAL2_ADDR <= *TEMPSENSOR_CAL1_ADDR) {
             mcu_temperature = NAN;
         } else {
-            // STSPIN32G4 embeds STM32G431VBx3; its datasheet DS12589 Table 5 specifies 30/130 C at VDDA=3.0 V.
-            // The bundled stm32g4xx_ll_adc.h incorrectly defines CAL2_TEMP as 110 C.
+            // STSPIN32G4 embeds STM32G431VBx3; its datasheet DS12589 Table 5 specifies 30/130 C at
+            // VDDA=3.0 V. The bundled stm32g4xx_ll_adc.h incorrectly defines CAL2_TEMP as 110 C.
             // VREFINT scales the ADC reading to the factory calibration voltage.
             const float temp_adc_at_cal_vdda = static_cast<float>(ADC_1_buffer[2]) *
-                static_cast<float>(*VREFINT_CAL_ADDR) / static_cast<float>(vref_adc);
-            const float cal1 = static_cast<float>(*TEMPSENSOR_CAL1_ADDR);
-            const float cal2 = static_cast<float>(*TEMPSENSOR_CAL2_ADDR);
-            mcu_temperature = 30.0f + 100.0f * (temp_adc_at_cal_vdda - cal1) / (cal2 - cal1);
+                                               static_cast<float>(*VREFINT_CAL_ADDR) /
+                                               static_cast<float>(vref_adc);
+            const auto cal1 = static_cast<float>(*TEMPSENSOR_CAL1_ADDR);
+            const auto cal2 = static_cast<float>(*TEMPSENSOR_CAL2_ADDR);
+            mcu_temperature = 30.0F + 100.0F * (temp_adc_at_cal_vdda - cal1) / (cal2 - cal1);
         }
 
         // Equal nominal divider/NTC resistances: R/R25 = adc / (4095 - adc).
@@ -111,16 +114,16 @@ public:
             stator_temperature = NAN;
             return;
         }
-        float thermistor = 1.0f / (4095.0f / therm_adc - 1.0f);
+        float thermistor = 1.0F / (4095.0F / therm_adc - 1.0F);
         float steinhart = logf(thermistor);
-        steinhart /= 3950.0f;
-        steinhart += 1.0f / (25.0f + 273.15f);
-        steinhart = 1.0f / steinhart;
-        stator_temperature = steinhart - 273.15f;
+        steinhart /= 3950.0F;
+        steinhart += 1.0F / (25.0F + 273.15F);
+        steinhart = 1.0F / steinhart;
+        stator_temperature = steinhart - 273.15F;
     }
 };
 
-class InductiveSensor: public SPIMixin {
+class InductiveSensor : public SPIMixin {
 public:
     struct State {
         static constexpr uint32_t TYPE_ID = 0xAAAAAA99;
@@ -132,6 +135,7 @@ public:
             type_id = TYPE_ID;
         }
     };
+
 protected:
     encoder_data raw_value = 0;
     static const uint32_t read_pos_cmd = 209;
@@ -144,20 +148,24 @@ protected:
     float current_angle = NAN;
     float current_speed = 0;
     int revolutions = 0;
-    LowPassFilter speed_filter = LowPassFilter(0.1f);
+    LowPassFilter speed_filter = LowPassFilter(0.1F);
 
     uint32_t transmit_command(uint32_t TxData) {
         spi_cs.reset();
 
         uint32_t retval = 0;
 
-        LL_SPI_TransmitData16(spi->Instance, (uint16_t)( TxData >> 16 ));
-        while(!LL_SPI_IsActiveFlag_RXNE(spi->Instance));
+        LL_SPI_TransmitData16(spi->Instance, (uint16_t)(TxData >> 16));
+        while (!LL_SPI_IsActiveFlag_RXNE(spi->Instance)) {
+            ;
+        }
 
         retval = (uint32_t)LL_SPI_ReceiveData16(spi->Instance) << 16;
 
-        LL_SPI_TransmitData16(spi->Instance, (uint16_t)( TxData ));
-        while(!LL_SPI_IsActiveFlag_RXNE(spi->Instance));
+        LL_SPI_TransmitData16(spi->Instance, (uint16_t)(TxData));
+        while (!LL_SPI_IsActiveFlag_RXNE(spi->Instance)) {
+            ;
+        }
 
         retval += (uint32_t)LL_SPI_ReceiveData16(spi->Instance);
 
@@ -179,7 +187,7 @@ protected:
             return;
         }
 
-        //#pragma region ENCODER_PROGRAMMING
+        // #pragma region ENCODER_PROGRAMMING
         LL_SPI_Enable(SPI3);
 
         HAL_Delay(20);
@@ -217,7 +225,7 @@ protected:
 
         transmit_command(EXIT_SRV_MODE_CMD);
 
-        //#pragma endregion
+        // #pragma endregion
 
         state.was_programmed = true;
         HAL_IMPORTANT(eeprom.write<InductiveSensor::State>(&state, state_location));
@@ -229,12 +237,8 @@ public:
         uint16_t state_location,
         SPI_HandleTypeDef* hspi,
         GpioPin spi_cs
-    ):
-        SPIMixin(hspi),
-        state_location(state_location),
-        eeprom(eeprom),
-        spi_cs(spi_cs)
-        {}
+    )
+        : SPIMixin(hspi), state_location(state_location), eeprom(eeprom), spi_cs(spi_cs) {}
 
     void init() {
         if (has_started()) {
@@ -245,46 +249,35 @@ public:
         is_started = true;
     }
 
-    bool has_started() const {
-        return is_started;
-    }
+    bool has_started() const { return is_started; }
 
-    FORCE_INLINE int get_revolutions() {
-        return revolutions;
-    }
+    FORCE_INLINE int get_revolutions() { return revolutions; }
 
-    FORCE_INLINE float get_angle() {
-        return current_angle;
-    }
+    FORCE_INLINE float get_angle() { return current_angle; }
 
-    FORCE_INLINE float get_speed() {
-        return current_speed;
-    }
+    FORCE_INLINE float get_speed() { return current_speed; }
 
-    FORCE_INLINE encoder_data get_raw_value() {
-        return raw_value;
-    }
+    FORCE_INLINE encoder_data get_raw_value() { return raw_value; }
 
     void update() {
-        static bool induct_comm_phase = 0;
+        static bool induct_comm_phase = false;
 
-        spi_cs.reset(); // CS low
+        spi_cs.reset();  // CS low
 
         if (!induct_comm_phase) {
             // Upper 16 bits
 
-            uint16_t tx_upper = (uint16_t)(read_pos_cmd >> 16);
+            auto tx_upper = static_cast<uint16_t>(read_pos_cmd >> 16);
             raw_value = spi_transmit_command_receive(tx_upper);
-            //HAL_SPI_TransmitReceive(hspi, (uint8_t*)&tx_upper, (uint8_t*)&raw_value, 1, 1000);
+            // HAL_SPI_TransmitReceive(hspi, (uint8_t*)&tx_upper, (uint8_t*)&raw_value, 1, 1000);
 
-            float new_angle = TWO_PI * static_cast<float>(raw_value) / 65535.0f;
+            float new_angle = TWO_PI * static_cast<float>(raw_value) / 65535.0F;
             float diff = new_angle - current_angle;
             if (abs(diff) > PI_F) {
                 if (diff < 0) {
                     revolutions += 1;
                     diff += TWO_PI;
-                }
-                else {
+                } else {
                     revolutions -= 1;
                     diff -= TWO_PI;
                 }
@@ -299,25 +292,22 @@ public:
             induct_comm_phase = true;
         } else {
             // Lower 16 bits
-            //uint16_t tx_lower = (uint16_t)(read_pos_cmd);
-            //uint16_t rx_lower = 0;
-            //spi_transmit_only(tx_lower);
-            //HAL_SPI_TransmitReceive(hspi, (uint8_t*)&tx_lower, (uint8_t*)&rx_lower, 1, 1000);
+            // uint16_t tx_lower = (uint16_t)(read_pos_cmd);
+            // uint16_t rx_lower = 0;
+            // spi_transmit_only(tx_lower);
+            // HAL_SPI_TransmitReceive(hspi, (uint8_t*)&tx_lower, (uint8_t*)&rx_lower, 1, 1000);
 
-            spi_cs.set(); // CS high
+            spi_cs.set();  // CS high
             induct_comm_phase = false;
         }
     }
 };
 
-enum class AngleEncoderType : uint8_t {
-    ROTOR,
-    SHAFT
-};
+enum class AngleEncoderType : uint8_t { ROTOR, SHAFT };
 
-class VBDrive final: public FOC {
+class VBDrive final : public FOC {
 protected:
-    static constexpr uint16_t max_pwm_compare = 1760; // Reserve the current-sampling window.
+    static constexpr uint16_t max_pwm_compare = 1760;  // Reserve the current-sampling window.
     static constexpr uint32_t bootstrap_charge_time_ms = 5U;
 
     float max_stator_temperature = DEFAULT_MAX_STATOR_TEMPERATURE_K;
@@ -325,7 +315,7 @@ protected:
     bool stator_hot = false;
     VBDriveStatus thermal_status = VBDriveStatus::COOLING_DOWN;
 
-    AngleEncoderType angle_encoder =  AngleEncoderType::ROTOR;
+    AngleEncoderType angle_encoder = AngleEncoderType::ROTOR;
     STSPIN32G4& gate_driver;
     InductiveSensor& inductive_sensor;
     arm_atomic(uint32_t) bootstrap_charge_deadline_ms = 0;
@@ -335,7 +325,7 @@ protected:
     }
 
     FORCE_INLINE void force_bootstrap_charge() {
-        bus_current = 0.0f;
+        bus_current = 0.0F;
         DQs[0] = 0;
         DQs[1] = 0;
         DQs[2] = 0;
@@ -344,9 +334,9 @@ protected:
 
     void update_shaft_angle() override {
         if (angle_encoder == AngleEncoderType::SHAFT) {
-            shaft_angle = inductive_sensor.get_revolutions() * TWO_PI + inductive_sensor.get_angle();
-        }
-        else {
+            shaft_angle =
+                inductive_sensor.get_revolutions() * TWO_PI + inductive_sensor.get_angle();
+        } else {
             FOC::update_shaft_angle();
         }
     }
@@ -365,161 +355,175 @@ public:
         STSPIN32G4& gate_driver,
         InductiveSensor& inductive_sensor,
         AngleEncoderType angle_encoder
-    ):
-        FOC(
-            T,
-            std::move(filters_config),
-            std::move(q_config),
-            std::move(d_config),
-            drive_runtime_config,
-            drive_info,
-            htim,
-            encoder,
-            inverter
-        ),
-        angle_encoder(angle_encoder),
-        gate_driver(gate_driver),
-        inductive_sensor(inductive_sensor)
-        {}
+    )
+        : FOC(T,
+              std::move(filters_config),
+              std::move(q_config),
+              std::move(d_config),
+              drive_runtime_config,
+              drive_info,
+              htim,
+              encoder,
+              inverter),
+          angle_encoder(angle_encoder),
+          gate_driver(gate_driver),
+          inductive_sensor(inductive_sensor) {}
 
-        VBDriveStatus get_status() const { return thermal_status; }
+    VBDriveStatus get_status() const { return thermal_status; }
 
-        ThermalState get_thermal_health() const {
-            if (thermal_status == VBDriveStatus::COOLING_DOWN) return ThermalState::CAUTION;
-            return static_cast<const VBInverter&>(inverter).get_stator_temperature() + 273.15f >=
-                restart_stator_temperature ? ThermalState::ADVISORY : ThermalState::NOMINAL;
+    ThermalState get_thermal_health() const {
+        if (thermal_status == VBDriveStatus::COOLING_DOWN) {
+            return ThermalState::CAUTION;
         }
+        // VBDrive binds the base reference to a VBInverter in its only constructor.
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+        return static_cast<const VBInverter&>(inverter).get_stator_temperature() + 273.15F >=
+                       restart_stator_temperature
+                   ? ThermalState::ADVISORY
+                   : ThermalState::NOMINAL;
+    }
 
-        // Evaluate hysteresis from one temperature snapshot
-        [[gnu::noinline]] void update_thermal_protection() {
-            auto& temperatures = static_cast<VBInverter&>(inverter);
-            temperatures.update_temperature();
-            const float stator = temperatures.get_stator_temperature() + 273.15f;
-            const float mcu = temperatures.get_mcu_temperature() + 273.15f;
-            if (std::isfinite(stator)) {
-                if (stator >= max_stator_temperature) stator_hot = true;
-                else if (stator <= restart_stator_temperature) stator_hot = false;
+    // Evaluate hysteresis from one temperature snapshot
+    [[gnu::noinline]] void update_thermal_protection() {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast) -- Bound by VBDrive.
+        auto& temperatures = static_cast<VBInverter&>(inverter);
+        temperatures.update_temperature();
+        const float stator = temperatures.get_stator_temperature() + 273.15F;
+        const float mcu = temperatures.get_mcu_temperature() + 273.15F;
+        if (std::isfinite(stator)) {
+            if (stator >= max_stator_temperature) {
+                stator_hot = true;
+            } else if (stator <= restart_stator_temperature) {
+                stator_hot = false;
             }
-            const auto previous_status = thermal_status;
-            thermal_status = !std::isfinite(stator) || !std::isfinite(mcu) || stator_hot ||
-                mcu < MCU_MIN_TEMPERATURE_K || mcu > MCU_MAX_TEMPERATURE_K
-                ? VBDriveStatus::COOLING_DOWN : VBDriveStatus::NOMINAL;
-            if (thermal_status == VBDriveStatus::COOLING_DOWN &&
-                (is_on() || previous_status != thermal_status)) stop();
+        }
+        const auto previous_status = thermal_status;
+        thermal_status = !std::isfinite(stator) || !std::isfinite(mcu) || stator_hot ||
+                                 mcu < MCU_MIN_TEMPERATURE_K || mcu > MCU_MAX_TEMPERATURE_K
+                             ? VBDriveStatus::COOLING_DOWN
+                             : VBDriveStatus::NOMINAL;
+        if (thermal_status == VBDriveStatus::COOLING_DOWN &&
+            (is_on() || previous_status != thermal_status)) {
+            stop();
+        }
+    }
+
+    void set_temperature_limits(float maximum, float restart) {
+        max_stator_temperature = maximum;
+        restart_stator_temperature = restart;
+    }
+
+    void set_current_regulator_params(float kp, float ki) {
+        q_reg.update_config(kp, ki, 0);
+        d_reg.update_config(kp, ki, 0);
+    }
+
+    void update() override {
+        if (!_is_on) {
+            FOC::update_sensors();
+        } else if (is_bootstrap_charging(HAL_GetTick())) {
+            FOC::update_sensors();
+            force_bootstrap_charge();
+        } else {
+            FOC::update();
         }
 
-        void set_temperature_limits(float maximum, float restart) {
-            max_stator_temperature = maximum;
-            restart_stator_temperature = restart;
+        // Poll after writing PWM, including while off or charging bootstrap.
+        static uint32_t iteration = 0;
+        static uint32_t inductive_update_counter = 0;
+        // Encoder DSP period is 216 us (~4.63 kHz maximum update rate).
+        EACH_N(iteration, inductive_update_counter, 9, { inductive_sensor.update(); })
+        iteration += 1;
+    }
+
+    // for logging
+    encoder_data get_rotor_encoder_value() { return encoder.get_value(); }
+
+    encoder_data get_shaft_encoder_value() { return inductive_sensor.get_raw_value(); }
+
+    [[gnu::cold]] HAL_StatusTypeDef init() override {
+        // Configure channel outputs without HAL PWM_Start, which would set MOE
+        // before a valid temperature snapshot and the startup enable gate.
+        __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY(htim);
+        LL_TIM_CC_EnableChannel(
+            htim->Instance,
+            LL_TIM_CHANNEL_CH1 | LL_TIM_CHANNEL_CH2 | LL_TIM_CHANNEL_CH3 | LL_TIM_CHANNEL_CH1N |
+                LL_TIM_CHANNEL_CH2N | LL_TIM_CHANNEL_CH3N
+        );
+        HAL_StatusTypeDef result = HAL_TIM_Base_Start(htim);
+        if (result != HAL_OK) {
+            return result;
         }
-
-        void set_current_regulator_params(float kp, float ki) {
-            q_reg.update_config(kp, ki, 0);
-            d_reg.update_config(kp, ki, 0);
+        inverter.start();
+        result = encoder.init();
+        if (result != HAL_OK) {
+            return result;
         }
+        inductive_sensor.init();
+        update_thermal_protection();
 
-        void update() override {
-            if (!_is_on) {
-                FOC::update_sensors();
-            } else if (is_bootstrap_charging(HAL_GetTick())) {
-                FOC::update_sensors();
-                force_bootstrap_charge();
-            } else {
-                FOC::update();
-            }
+        return result;
+    }
 
-            // Poll after writing PWM, including while off or charging bootstrap.
-            static uint32_t iteration = 0;
-            static uint32_t inductive_update_counter = 0;
-            // Encoder DSP period is 216 us (~4.63 kHz maximum update rate).
-            EACH_N(iteration, inductive_update_counter, 9, {
-                inductive_sensor.update();
-            })
-            iteration += 1;
-        }
-
-        // for logging
-        encoder_data get_rotor_encoder_value() {
-            return encoder.get_value();
-        }
-
-        encoder_data get_shaft_encoder_value() {
-            return inductive_sensor.get_raw_value();
-        }
-
-        [[gnu::cold]] HAL_StatusTypeDef init() override {
-            // Configure channel outputs without HAL PWM_Start, which would set MOE
-            // before a valid temperature snapshot and the startup enable gate.
+    HAL_StatusTypeDef stop() override {
+        CRITICAL_SECTION({
             __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY(htim);
-            LL_TIM_CC_EnableChannel(htim->Instance, LL_TIM_CHANNEL_CH1 | LL_TIM_CHANNEL_CH2 |
-                LL_TIM_CHANNEL_CH3 | LL_TIM_CHANNEL_CH1N | LL_TIM_CHANNEL_CH2N | LL_TIM_CHANNEL_CH3N);
-            HAL_StatusTypeDef result = HAL_TIM_Base_Start(htim);
-            if (result != HAL_OK) return result;
-            inverter.start();
-            result = encoder.init();
-            if (result != HAL_OK) return result;
-            inductive_sensor.init();
-            update_thermal_protection();
+            _is_on = false;
+            bus_current = 0.0F;
+            bootstrap_charge_deadline_ms = 0;
+            reset_servo_input();
+            (void)set_voltage_point(0.0F);
+            q_reg.reset();
+            d_reg.reset();
+        })
+        // VBDrive powers its MCU from STSPIN: keep the regulators running.
+        // Bridge PWM is disabled above; chip standby would reset the MCU.
+        return HAL_OK;
+    }
 
+    HAL_StatusTypeDef start() override {
+        update_thermal_protection();
+        if (thermal_status != VBDriveStatus::NOMINAL) {
+            return HAL_ERROR;
+        }
+        (void)stop();
+        bootstrap_charge_deadline_ms = HAL_GetTick() + bootstrap_charge_time_ms;
+
+        HAL_StatusTypeDef result = gate_driver.wake();
+        if (result != HAL_OK) {
+            bootstrap_charge_deadline_ms = 0;
             return result;
         }
 
-        HAL_StatusTypeDef stop() override {
-            CRITICAL_SECTION({
-                __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY(htim);
-                _is_on = false;
-                bus_current = 0.0f;
-                bootstrap_charge_deadline_ms = 0;
-                reset_servo_input();
-                (void)set_voltage_point(0.0f);
-                q_reg.reset();
-                d_reg.reset();
-            })
-            // VBDrive powers its MCU from STSPIN: keep the regulators running.
-            // Bridge PWM is disabled above; chip standby would reset the MCU.
-            return HAL_OK;
+        __HAL_TIM_MOE_ENABLE(htim);
+        force_bootstrap_charge();
+
+        result = gate_driver.clear_faults();
+        if (result != HAL_OK) {
+            __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY(htim);
+            bootstrap_charge_deadline_ms = 0;
+            return result;
         }
 
-        HAL_StatusTypeDef start() override {
-            update_thermal_protection();
-            if (thermal_status != VBDriveStatus::NOMINAL) return HAL_ERROR;
-            (void)stop();
-            bootstrap_charge_deadline_ms = HAL_GetTick() + bootstrap_charge_time_ms;
+        quit_stall();
+        _is_on = true;
+        return HAL_OK;
+    }
 
-            HAL_StatusTypeDef result = gate_driver.wake();
-            if (result != HAL_OK) {
-                bootstrap_charge_deadline_ms = 0;
-                return result;
+    FORCE_INLINE void set_pwm() override {
+        // limiting duty cycle to give ADC time to sample current reading
+        // RM0440 21.4.12
+        // NOLINTNEXTLINE(modernize-loop-convert) -- Smaller with ARM GCC 12 and LTO.
+        for (size_t index = 0; index < 3; index++) {
+            if (DQs[index] > max_pwm_compare) {
+                DQs[index] = max_pwm_compare;
             }
-
-            __HAL_TIM_MOE_ENABLE(htim);
-            force_bootstrap_charge();
-
-            result = gate_driver.clear_faults();
-            if (result != HAL_OK) {
-                __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY(htim);
-                bootstrap_charge_deadline_ms = 0;
-                return result;
-            }
-
-            quit_stall();
-            _is_on = true;
-            return HAL_OK;
         }
 
-        FORCE_INLINE void set_pwm() override {
-            // limiting duty cycle to give ADC time to sample current reading
-            // RM0440 21.4.12
-            for (size_t index = 0; index < 3; index++) {
-                if (DQs[index] > max_pwm_compare) {
-                    DQs[index] = max_pwm_compare;
-                }
-            }
-
-            htim->Instance->CCR1 = DQs[0];
-            htim->Instance->CCR2 = DQs[1];
-            htim->Instance->CCR3 = DQs[2];
-        }
+        htim->Instance->CCR1 = DQs[0];
+        htim->Instance->CCR2 = DQs[1];
+        htim->Instance->CCR3 = DQs[2];
+    }
 };
 
 #endif

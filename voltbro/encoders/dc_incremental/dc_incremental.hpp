@@ -11,8 +11,8 @@ extern "C" {
 }
 #endif
 
-#include "voltbro/utils.hpp"
 #include "voltbro/encoders/generic.h"
+#include "voltbro/utils.hpp"
 
 class DCIncrementalEncoder : public GenericEncoder {
 private:
@@ -22,36 +22,31 @@ private:
     int32_t offset = 0;
 
     /* WARNING! Explicitly specify alignment for guaranteed atomic reads and writes. Explanation:
-     * https://developer.arm.com/documentation/dui0375/g/C-and-C---Implementation-Details/Basic-data-types-in-ARM-C-and-C-- or https://stackoverflow.com/a/52785864
-     * short version: all reads/writes to var are atomic if it is "self"-aligned (1/2/4 byte)
-     * (Please, copy this comment to all variables that can be accessed concurrently - as a warning and a reminder) */
-    arm_atomic(float) processed_value;
+     * https://developer.arm.com/documentation/dui0375/g/C-and-C---Implementation-Details/Basic-data-types-in-ARM-C-and-C--
+     * or https://stackoverflow.com/a/52785864 short version: all reads/writes to var are atomic if
+     * it is "self"-aligned (1/2/4 byte) (Please, copy this comment to all variables that can be
+     * accessed concurrently - as a warning and a reminder) */
+    arm_atomic(float) processed_value = 0;
+
 public:
-    DCIncrementalEncoder(
-        TIM_HandleTypeDef* encoder_tim,
-        encoder_data CPR,
-        bool is_inverted = false
-    ):
-        GenericEncoder(CPR, is_inverted),
-        offset_incr((UINT16_MAX + 1) % CPR),
-        half_cpr(CPR / 2),
-        encoder_tim(encoder_tim)
-    {};
+    DCIncrementalEncoder(TIM_HandleTypeDef* encoder_tim, encoder_data CPR, bool is_inverted = false)
+        : GenericEncoder(CPR, is_inverted),
+          offset_incr((UINT16_MAX + 1) % CPR),
+          half_cpr(CPR / 2),
+          encoder_tim(encoder_tim) {};
 
     HAL_StatusTypeDef init() override {
-        return HAL_TIM_Encoder_Start(encoder_tim,TIM_CHANNEL_ALL);
+        return HAL_TIM_Encoder_Start(encoder_tim, TIM_CHANNEL_ALL);
     }
 
-    inline encoder_data get_value() const override {
-        return processed_value;
-    }
+    inline encoder_data get_value() const override { return processed_value; }
 
     void update_value() override {
         encoder_data new_value = __HAL_TIM_GetCounter(encoder_tim);
         bool is_counting_down = __HAL_TIM_IS_TIM_COUNTING_DOWN(encoder_tim);
 
         int32_t diff = (int32_t)value - (int32_t)new_value;
-        if (abs(diff) > INT16_MAX) { // INT16_MAX == UINT16_MAX / 2
+        if (abs(diff) > INT16_MAX) {  // INT16_MAX == UINT16_MAX / 2
             offset += copysign(offset_incr, diff);
         }
         value = new_value;
@@ -66,8 +61,7 @@ public:
         if (abs(difference) > half_cpr) {
             if (is_counting_down) {
                 decr_revolutions();
-            }
-            else {
+            } else {
                 incr_revolutions();
             }
         }

@@ -42,7 +42,7 @@ FORCE_INLINE float fminf3(float x, float y, float z) {
 
 FORCE_INLINE float roundf(float x) {
     /// Returns nearest integer ///
-    return x < 0.0f ? ceilf(x - 0.5f) : floorf(x + 0.5f);
+    return x < 0.0F ? ceilf(x - 0.5F) : floorf(x + 0.5F);
 }
 
 FORCE_INLINE void limit_norm(float* x, float* y, float limit) {
@@ -77,6 +77,5 @@ FORCE_INLINE float mfmod(float x, float y) {
 FORCE_INLINE void fast_abs(float* value) {
     arm_abs_f32(value, value, 1);
 }
-
 
 #endif

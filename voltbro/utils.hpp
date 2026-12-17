@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include <utility>
 #include "voltbro/math/consts.h"
 
@@ -17,14 +18,14 @@ extern "C" {
 
 #include "stdint.h"
 
-typedef uint16_t pin;
-typedef uint32_t pwm_channel;
-typedef uint32_t dac_channel;
-typedef uint32_t tim_register;
-typedef uint16_t encoder_data;
+using pin = uint16_t;
+using pwm_channel = uint32_t;
+using dac_channel = uint32_t;
+using tim_register = uint32_t;
+using encoder_data = uint16_t;
 
-typedef uint32_t millis;
-typedef uint64_t micros;
+using millis = uint32_t;
+using micros = uint64_t;
 
 #define pi2 TWO_PI
 
@@ -32,17 +33,16 @@ typedef uint64_t micros;
 #define arm_atomic(T) alignas(T) T
 
 static FORCE_INLINE int64_t subtract_64(uint64_t first, uint64_t second) {
-    uint64_t abs_diff = (first > second) ? (first - second): (second - first);
+    uint64_t abs_diff = (first > second) ? (first - second) : (second - first);
     return (first > second) ? (int64_t)abs_diff : -(int64_t)abs_diff;
 }
 
 #if defined(STM32G)
-#define CRITICAL_SECTION(code_blk)          \
-    {                                       \
-    uint32_t primask_bit = __get_PRIMASK(); \
-    __disable_irq();                        \
-    code_blk                                \
-    __set_PRIMASK(primask_bit);             \
+#define CRITICAL_SECTION(code_blk)              \
+    {                                           \
+        uint32_t primask_bit = __get_PRIMASK(); \
+        __disable_irq();                        \
+        code_blk __set_PRIMASK(primask_bit);    \
     }
 
 // TODO: add optional warning message?
@@ -54,15 +54,13 @@ static FORCE_INLINE int64_t subtract_64(uint64_t first, uint64_t second) {
 
 #define EACH_N(_value, _counter, N, code_blk) \
     if ((_value - _counter) >= (N)) {         \
-        code_blk                              \
-        _counter = _value;                    \
+        code_blk _counter = _value;           \
     }
 
 #define EACH_N_MICROS(_value, _counter, N, code_blk)         \
     int64_t diff_##_counter = subtract_64(_value, _counter); \
     if (diff_##_counter >= (int64_t)N) {                     \
-        code_blk                                             \
-        _counter = _value;                                   \
+        code_blk _counter = _value;                          \
     }
 
 #define EPS 1e-10
@@ -84,22 +82,18 @@ class ReservedObject {
 private:
     alignas(T) unsigned char buffer[sizeof(T)];
     T* obj;
+
 public:
     template <class... Args>
     void create(Args&&... args) {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory) -- In-place object in member storage.
         obj = new (buffer) T(std::forward<Args>(args)...);
     }
 
-    T* pointer() {
-        return obj;
-    }
-    T* operator->() {
-        return obj;
-    }
+    T* pointer() { return obj; }
+    T* operator->() { return obj; }
 
-    ~ReservedObject() {
-        obj->~T();
-    }
+    ~ReservedObject() { obj->~T(); }
 };
 
 constexpr micros MICROS_S = 1'000'000;
@@ -108,8 +102,8 @@ constexpr micros MICROS_0_01S = 10'000;
 constexpr micros MICROS_0_001S = 1000;
 
 template <typename E>
-constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
-    return static_cast<typename std::underlying_type<E>::type>(e);
+constexpr std::underlying_type_t<E> to_underlying(E e) noexcept {
+    return static_cast<std::underlying_type_t<E>>(e);
 }
 
 constexpr uint16_t CYCLES_100NS_160Mhz = 16;

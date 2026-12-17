@@ -13,7 +13,7 @@ class SPIMixin {
 protected:
     SPI_HandleTypeDef* const spi;
 
-    explicit SPIMixin(SPI_HandleTypeDef* spi): spi(spi) {}
+    explicit SPIMixin(SPI_HandleTypeDef* spi) : spi(spi) {}
 
     bool spi_is_enabled() const {
         return spi != nullptr && spi->Instance != nullptr && LL_SPI_IsEnabled(spi->Instance);
@@ -24,8 +24,7 @@ protected:
         while (LL_SPI_GetRxFIFOLevel(spix) != LL_SPI_RX_FIFO_EMPTY) {
             if (spi->Init.DataSize > SPI_DATASIZE_8BIT) {
                 (void)LL_SPI_ReceiveData16(spix);
-            }
-            else {
+            } else {
                 (void)LL_SPI_ReceiveData8(spix);
             }
         }
@@ -37,13 +36,15 @@ protected:
     void spi_prepare_transfer() {
         assert_param(spi_is_enabled());
         auto* spix = spi->Instance;
-        while (LL_SPI_IsActiveFlag_BSY(spix)) {}
+        while (LL_SPI_IsActiveFlag_BSY(spix)) {
+        }
         spi_clear_rx_fifo();
     }
 
     void spi_finish_transfer() {
         auto* spix = spi->Instance;
-        while (LL_SPI_IsActiveFlag_BSY(spix)) {}
+        while (LL_SPI_IsActiveFlag_BSY(spix)) {
+        }
         spi_clear_rx_fifo();
     }
 
@@ -51,10 +52,12 @@ protected:
         spi_prepare_transfer();
         auto* spix = spi->Instance;
 
-        while (!LL_SPI_IsActiveFlag_TXE(spix)) {}
+        while (!LL_SPI_IsActiveFlag_TXE(spix)) {
+        }
         LL_SPI_TransmitData16(spix, command);
 
-        while (!LL_SPI_IsActiveFlag_RXNE(spix)) {}
+        while (!LL_SPI_IsActiveFlag_RXNE(spix)) {
+        }
         (void)LL_SPI_ReceiveData16(spix);
 
         spi_finish_transfer();
@@ -64,10 +67,12 @@ protected:
         spi_prepare_transfer();
         auto* spix = spi->Instance;
 
-        while (!LL_SPI_IsActiveFlag_TXE(spix)) {}
+        while (!LL_SPI_IsActiveFlag_TXE(spix)) {
+        }
         LL_SPI_TransmitData16(spix, command);
 
-        while (!LL_SPI_IsActiveFlag_RXNE(spix)) {}
+        while (!LL_SPI_IsActiveFlag_RXNE(spix)) {
+        }
         uint16_t resp = LL_SPI_ReceiveData16(spix);
 
         spi_finish_transfer();
@@ -83,10 +88,12 @@ protected:
         auto* spix = spi->Instance;
 
         for (size_t i = 0; i < size; i++) {
-            while (!LL_SPI_IsActiveFlag_TXE(spix)) {}
+            while (!LL_SPI_IsActiveFlag_TXE(spix)) {
+            }
             LL_SPI_TransmitData8(spix, tx[i]);
 
-            while (!LL_SPI_IsActiveFlag_RXNE(spix)) {}
+            while (!LL_SPI_IsActiveFlag_RXNE(spix)) {
+            }
             rx[i] = LL_SPI_ReceiveData8(spix);
         }
 

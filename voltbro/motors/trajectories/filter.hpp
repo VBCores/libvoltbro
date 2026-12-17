@@ -1,26 +1,31 @@
 #pragma once
-#include "trajectory_generator.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include "trajectory_generator.h"
 
 /** Critically damped second-order position reference; bandwidth is in 1/s. */
 class FilterTrajectory final : public TrajectoryGenerator {
     bool initialized = false;
     float bandwidth;
+
 public:
     float goal = 0, reference = 0, velocity = 0;
     explicit FilterTrajectory(float bandwidth = 0) noexcept : bandwidth(bandwidth) {}
 
     bool configure(float value) {
-        if (!(value > 0) || !std::isfinite(value)) return false;
+        if (!(value > 0) || !std::isfinite(value)) {
+            return false;
+        }
         bandwidth = value;
         return true;
     }
 
     bool start(TrajectoryState initial, float target) override {
         if (!(bandwidth > 0) || !std::isfinite(bandwidth) || !std::isfinite(target) ||
-            !std::isfinite(initial.position) || !std::isfinite(initial.velocity)) return false;
+            !std::isfinite(initial.position) || !std::isfinite(initial.velocity)) {
+            return false;
+        }
         goal = target;
         reference = initial.position;
         velocity = initial.velocity;
@@ -28,7 +33,9 @@ public:
         return true;
     }
     bool retarget(TrajectoryState, float target) override {
-        if (!initialized || !std::isfinite(target)) return false;
+        if (!initialized || !std::isfinite(target)) {
+            return false;
+        }
         goal = target;
         return true;
     }
@@ -46,7 +53,7 @@ public:
     /** Integrate velocity first, then position, without measurement feedback. */
     float step(float dt) override {
         assert(initialized && dt > 0 && std::isfinite(dt));
-        const float b = std::min(bandwidth, 0.25f / dt); // Effective bandwidth, 1/s.
+        const float b = std::min(bandwidth, 0.25F / dt);  // Effective bandwidth, 1/s.
         const float acceleration = b * b * (goal - reference) - 2 * b * velocity;
         velocity += acceleration * dt;
         reference += velocity * dt;

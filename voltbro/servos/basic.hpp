@@ -8,17 +8,14 @@
 class BasicServo {
 private:
     const tim_register min_phase;
-    TIM_HandleTypeDef * const htim;
+    TIM_HandleTypeDef* const htim;
     const tim_register channel;
     bool _is_on = false;
 
 public:
-    BasicServo(TIM_HandleTypeDef *htim, tim_register channel, tim_register min_phase):
-        min_phase(min_phase), htim(htim), channel(channel)
-    {}
-    BasicServo(TIM_HandleTypeDef *htim, tim_register channel):
-            BasicServo(htim, channel, 1000)
-    {}
+    BasicServo(TIM_HandleTypeDef* htim, tim_register channel, tim_register min_phase)
+        : min_phase(min_phase), htim(htim), channel(channel) {}
+    BasicServo(TIM_HandleTypeDef* htim, tim_register channel) : BasicServo(htim, channel, 1000) {}
 
     virtual void set_pulse(float pulse) {
         if (!_is_on) {
@@ -42,9 +39,7 @@ public:
         return (float)offset_cpr / (float)min_phase;
     }
 
-    bool is_on() const {
-        return _is_on;
-    }
+    bool is_on() const { return _is_on; }
 
     void start() {
         _is_on = true;

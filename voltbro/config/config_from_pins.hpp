@@ -1,17 +1,17 @@
 #pragma once
 #if defined(STM32G4) || defined(STM32_G)
 
-#include <memory>
 #include <cstdint>
+#include <memory>
 
 #include "stm32g4xx_hal.h"
 
 #include "voltbro/utils.hpp"
 
-typedef struct {
+struct PinInfo {
     pin pin_num;
     GPIO_TypeDef* port;
-} PinInfo;
+};
 
 inline uint8_t pin_state(const PinInfo& pin_info) {
     GPIO_PinState state = HAL_GPIO_ReadPin(pin_info.port, pin_info.pin_num);
@@ -22,7 +22,7 @@ template <size_t N>
 class ConfigFromPins {
 public:
     std::array<PinInfo, N> pins;
-    ConfigFromPins(const std::array<PinInfo, N>&& pins): pins({pins}){}
+    ConfigFromPins(const std::array<PinInfo, N>&& pins) : pins({pins}) {}
 
     uint16_t get_id() {
         uint16_t result = 0;

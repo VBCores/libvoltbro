@@ -10,9 +10,10 @@
 /**
  * Simple controller with 6-step switching logic.
  */
-class SixStepController: public BLDCController {
+class SixStepController : public BLDCController {
 private:
     HallSensor& hall_sensor;
+
 public:
     SixStepController(
         DriveRuntimeConfig& runtime_config,
@@ -20,30 +21,27 @@ public:
         TIM_HandleTypeDef* htim,
         BaseInverter& inverter,
         HallSensor& hall_sensor
-    ):
-        BLDCController(
-            runtime_config,
-            drive_info,
-            htim,
-            inverter
-        ),
-        hall_sensor(hall_sensor)
-    {}
+    )
+        : BLDCController(runtime_config, drive_info, htim, inverter), hall_sensor(hall_sensor) {}
 
     FORCE_INLINE void flow_direction(DrivePhase from, DrivePhase to, int16_t pwm) {
+        if (!drive_info.l_pins || from > DrivePhase::PHASE_C || to > DrivePhase::PHASE_C) {
+            stop();
+            return;
+        }
         uint16_t actual_pwm = abs(pwm);
         if (pwm < 0) {
             DrivePhase tmp = to;
             to = from;
             from = tmp;
         }
-        DrivePhase off;
-        if (DrivePhase::PHASE_A != from && DrivePhase::PHASE_A != to)
-            off = DrivePhase::PHASE_A;
-        if (DrivePhase::PHASE_B != from && DrivePhase::PHASE_B != to)
+        DrivePhase off = DrivePhase::PHASE_A;
+        if (DrivePhase::PHASE_B != from && DrivePhase::PHASE_B != to) {
             off = DrivePhase::PHASE_B;
-        if (DrivePhase::PHASE_C != from && DrivePhase::PHASE_C != to)
+        }
+        if (DrivePhase::PHASE_C != from && DrivePhase::PHASE_C != to) {
             off = DrivePhase::PHASE_C;
+        }
 
         drive_info.l_pins.value()[to_underlying(off)].reset();
         DQs[to_underlying(off)] = 0;
