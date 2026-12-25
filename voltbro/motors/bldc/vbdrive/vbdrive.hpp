@@ -15,9 +15,9 @@
     defined(HAL_I2C_MODULE_ENABLED)
 
 #include <voltbro/devices/stspin32g4.hpp>
-#include <voltbro/eeprom/eeprom.hpp>
 #include <voltbro/encoders/ASxxxx/AS5047P.hpp>
 #include <voltbro/math/dsp/low_pass_filter.hpp>
+#include <voltbro/storage/eeprom.hpp>
 #include "../foc/foc.hpp"
 #include "main.h"
 #include "voltbro/generics/spi_mixin.hpp"

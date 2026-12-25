@@ -14,7 +14,7 @@
 .. code-block:: cpp
 
    #include "voltbro/config/base_config.h"
-   #include "voltbro/eeprom/eeprom.hpp"
+   #include "voltbro/storage/eeprom.hpp"
 
    bool read_node_id(EEPROM& memory, uint16_t address, uint8_t& node_id) {
        BaseConfigData base{};
